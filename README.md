@@ -4,15 +4,45 @@
 
 Katalog turns what you read, watch and wonder about into a library of specimen cards. Give it a concept, a claim, an article link, a PDF or Word document, a YouTube video or a spoken question. In **Explain** mode it searches the live web and writes a cited explanation. In **Verify** mode it extracts the claims, looks for evidence and gives each claim a verdict that is backed by real sources. Every result is saved as a card you can search, filter, reopen and listen to.
 
-<!-- screenshots -->
+## Screenshots
+
+The library starts with 4 sample specimens (two explanations and two fact-checks), so every screen below can be explored right after the first start.
+
+![The library: a grid of four sample specimen cards with call numbers, tags, verdict stamps and a "Listen to Archivist" pill](documentation/screenshots/01-library.png)
+
+*The library: sample specimen cards with call numbers, tags, verdict stamps and a narration pill.*
+
+![The intake desk in Explain mode with a question typed into the text box](documentation/screenshots/02-intake-explain.png)
+
+*The intake desk in Explain mode.*
+
+![The intake desk in Verify mode with a claim typed into the text box](documentation/screenshots/03-intake-verify.png)
+
+*The intake desk in Verify mode.*
+
+![The progress view during a Verify job, with two steps done and "Consulting the archives" as the current step](documentation/screenshots/04-progress.png)
+
+*Live progress while a Verify job runs: two steps done, the third in progress.*
+
+![An open Explain specimen sheet with a mental model, a deep dive and numbered citation badges](documentation/screenshots/05-explain-sheet.png)
+
+*An Explain specimen sheet with a mental model, a deep dive and numbered citations.*
+
+![An open Verify specimen sheet with an overall verdict stamp and a claim audit with citation badges](documentation/screenshots/06-verify-sheet.png)
+
+*A Verify specimen sheet with the overall verdict stamp and a claim audit.*
+
+![The microphone button in the intake desk and the narration pills on the cards below it](documentation/screenshots/07-audio-and-mic.png)
+
+*The microphone button for voice input and the narration pill on each card.*
 
 ## Features
 
 - **Two modes.** Explain builds a cited explanation (mental model, deep dive, nuances and misconceptions, a curiosity prompt). Verify fact-checks up to 5 claims and gives an overall verdict.
-- **Many kinds of input.** Pasted text, web article links, PDF and DOCX uploads (up to 10 MB), YouTube links (transcript is read) and voice (record a question with the microphone button; the transcript fills the text box and is submitted as voice input).
+- **Many kinds of input.** Pasted text (up to 6,000 characters in the intake desk), web article links, PDF and DOCX uploads (up to 10 MB), YouTube links (transcript is read) and voice (record a question with the microphone button; the transcript fills the text box and is submitted as voice input).
 - **Evidence you can check.** Sources come from Tavily web search. Verdicts without a real citation are downgraded to `UNVERIFIED` by a guard in code, not by the model.
 - **Live progress.** A step by step progress view follows each job over a server-sent event stream.
-- **Library.** Cards are stored in SQLite with a call number, tags and related cards. Filter by mode and source type, or search title, summary and tags. A new library starts with 4 sample specimens loaded from `backend/src/resources/seed/seed_cards.json` when that file is present.
+- **Library.** Cards are stored in SQLite with a call number, tags and related cards. Filter by mode and source type, or search title, summary and tags. A new library starts with 4 sample specimens loaded from `backend/src/resources/seed/seed_cards.json`.
 - **Narration.** Any card can be read aloud with ElevenLabs. The audio is cached, so each card is synthesized once.
 
 ## How it works
