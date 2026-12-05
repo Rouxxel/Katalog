@@ -31,7 +31,6 @@ tester.py
 .Python
 build/
 develop-eggs/
-@@ -34,188 +16,86 @@ parts/
 sdist/
 var/
 wheels/
@@ -269,3 +268,8 @@ apprunner-service.json
 
 # Local scratch files
 tester.py
+
+# Katalog runtime data
+static/audio/
+src/resources/db/*.db
+src/resources/db/*.db-*
