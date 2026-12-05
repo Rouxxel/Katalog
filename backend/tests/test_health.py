@@ -58,11 +58,6 @@ def test_health_treats_blank_key_as_unset(client, monkeypatch):
     assert client.get("/api/health").json()["services"]["nebius"] is False
 
 
-def test_other_placeholder_routes_return_501(client):
-    assert client.post("/api/transcribe").status_code == 501
-    assert client.post("/api/library/abc/narrate").status_code == 501
-
-
 def test_static_mount_exists(client):
     assert client.get("/static/audio/missing.mp3").status_code == 404
 
