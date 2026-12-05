@@ -1,0 +1,91 @@
+/* Library grid and catalog drawer tabs. Surfaces and motion come from index.css. */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.card-grid-empty {
+  padding: 4rem 1rem;
+  text-align: center;
+  font-family: var(--font-brand);
+  font-style: italic;
+  font-size: 1.5rem;
+  color: var(--ink-sepia);
+  border: 1px dashed var(--border-brass);
+  border-radius: 2px;
+  background-color: var(--bg-paper-deep);
+}
+
+.card-grid-empty p {
+  margin: 0;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-brass);
+}
+
+.filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.filter-tab {
+  cursor: pointer;
+  padding: 0.35rem 0.9rem;
+  font-family: var(--font-meta);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-umber);
+  background-color: var(--bg-paper-deep);
+  border: 1px solid var(--border-brass);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  transition:
+    background-color 200ms ease,
+    transform 200ms var(--ease-settle);
+}
+
+.filter-tab:hover {
+  background-color: var(--bg-paper-raised);
+}
+
+.filter-tab[aria-pressed="true"] {
+  color: var(--bg-paper-raised);
+  background-color: var(--bg-walnut);
+  border-color: var(--bg-walnut);
+  transform: translateY(1px);
+}
+
+.filter-tab:focus-visible,
+.filter-search:focus-visible {
+  outline: 2px solid var(--accent-royal);
+  outline-offset: 2px;
+}
+
+.filter-search {
+  min-width: 14rem;
+  margin-bottom: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  color: var(--ink-mahogany);
+  background-color: var(--bg-paper-raised);
+  border: 1px solid var(--border-hairline);
+  border-radius: 2px;
+}
+
+.filter-search::placeholder {
+  color: var(--ink-sepia);
+  font-style: italic;
+}
