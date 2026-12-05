@@ -1,5 +1,5 @@
 #############################################################################
-### Multi-stage Dockerfile for REST API Template
+### Multi-stage Dockerfile for Katalog API
 ### FastAPI + Uvicorn + Python 3.12
 ### Optimized for production deployment
 #############################################################################

@@ -82,7 +82,7 @@ if not log_handler.hasHandlers():
         log_handler.addHandler(file_handler)
     log_handler.addHandler(console_handler)
 
-log_handler.info("REST API Template server starting")
+log_handler.info("Katalog API server starting")
 if log_file:
     log_handler.warning(f"Current working directory: {os.getcwd()}, Logs are written to "
                         f"'{log_file}'")
@@ -108,7 +108,7 @@ def shutdown_logger():
     except Exception as e:
         sys.stderr.write(f"Error during logger shutdown: {e}\n")
 
-#Example usage
+#Usage
 """
 from src.utils.custom_logger import log_handler
 

@@ -25,7 +25,7 @@ def validate_email_format(email: str) -> bool:
     """
         Validate an email address.
         
-        local_part@subdomain.domain.tld or example@provider.tld
+        local_part@subdomain.domain.tld or name@provider.tld
 
         Checks if:
         - There is exactly one '@' symbol.
