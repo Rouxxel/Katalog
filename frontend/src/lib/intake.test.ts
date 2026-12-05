@@ -93,6 +93,19 @@ describe("buildIntakeRequest", () => {
     });
   }
 
+  it("uses the voice source type for an unedited transcript", () => {
+    const result = buildIntakeRequest("text", "explain", { ...empty, text: "spoken words", voice: true });
+    expect(result).toEqual({
+      ok: true,
+      value: { kind: "json", mode: "explain", source_type: "voice", content: "spoken words" },
+    });
+  });
+
+  it("ignores the voice flag on other tabs", () => {
+    const result = buildIntakeRequest("web", "explain", { ...empty, url: "https://a.org", voice: true });
+    expect(result).toMatchObject({ ok: true, value: { source_type: "url" } });
+  });
+
   it("ignores inputs from inactive tabs", () => {
     const result = buildIntakeRequest("web", "verify", { text: "", url: "https://a.org", file: null });
     expect(result.ok).toBe(true);

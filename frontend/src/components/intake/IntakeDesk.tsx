@@ -8,7 +8,9 @@ import {
   validateFile,
 } from "../../lib/intake.ts";
 import type { IntakeTab } from "../../lib/intake.ts";
+import { isRecordingSupported } from "../../hooks/useRecorder.ts";
 import { FileDrop } from "./FileDrop.tsx";
+import { MicButton } from "./MicButton.tsx";
 import { ModeToggle } from "./ModeToggle.tsx";
 import "./Intake.css";
 
@@ -39,8 +41,9 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<string | null>(null);
 
-  const input = { text, url, file };
+  const input = { text, url, file, voice: transcript !== null && text === transcript };
   const empty = isIntakeEmpty(tab, input);
   const submitLabel = mode === "explain" ? "Explain" : "Verify";
   const errorId = `${baseId}-error`;
@@ -49,6 +52,15 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
     setTab(next);
     setError(null);
   };
+
+  const handleTranscript = (spoken: string) => {
+    setText(spoken.slice(0, MAX_TEXT_CHARS));
+    setTranscript(spoken.slice(0, MAX_TEXT_CHARS));
+    selectTab("text");
+  };
+
+  const mic =
+    micSlot ?? (isRecordingSupported() ? <MicButton onTranscript={handleTranscript} disabled={busy} /> : null);
 
   const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next = index;
@@ -148,7 +160,7 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
                   {text.length} / {MAX_TEXT_CHARS}
                 </p>
               </div>
-              {micSlot && <div className="intake-mic-slot">{micSlot}</div>}
+              {mic && <div className="intake-mic-slot">{mic}</div>}
             </div>
           )}
 
