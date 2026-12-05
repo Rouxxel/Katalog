@@ -35,9 +35,20 @@ jobs:
       - name: Test with coverage
         run: python -m pytest --cov=src --cov-report=term-missing
 
-  frontend:
+  detect-frontend:
     runs-on: ubuntu-latest
-    if: hashFiles('frontend/package.json') != ''
+    outputs:
+      present: ${{ steps.check.outputs.present }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          if [ -f frontend/package.json ]; then echo present=true >> "$GITHUB_OUTPUT"; else echo present=false >> "$GITHUB_OUTPUT"; fi
+
+  frontend:
+    needs: detect-frontend
+    if: needs.detect-frontend.outputs.present == 'true'
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
