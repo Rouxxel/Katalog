@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, getHealth, listLibrary, narrateCard, startJob, transcribeAudio } from "./client";
+import {
+  ApiError,
+  getHealth,
+  jobEventsUrl,
+  listLibrary,
+  narrateCard,
+  startJob,
+  transcribeAudio,
+} from "./client";
 
 function mockFetch(body: unknown, status = 200) {
   const fn = vi.fn().mockResolvedValue(
@@ -96,5 +104,61 @@ describe("other calls", () => {
   it("getHealth reports a network failure readably", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
     await expect(getHealth()).rejects.toThrow(/Could not reach the server/);
+  });
+});
+
+describe("base address", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("prefixes JSON calls", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.katalog.app/");
+    const fetchMock = mockFetch([]);
+    await listLibrary({ mode: "all", source: "all", q: "" });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.katalog.app/api/library");
+  });
+
+  it("prefixes multipart calls", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.katalog.app");
+    const fetchMock = mockFetch({ job_id: "j" }, 202);
+    await startJob({ kind: "file", mode: "explain", file: new File(["x"], "a.pdf") });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.katalog.app/api/process-file");
+    mockFetch({ transcript: "hi" });
+    const second = mockFetch({ transcript: "hi" });
+    await transcribeAudio(new Blob(["x"]));
+    expect(second.mock.calls[0][0]).toBe("https://api.katalog.app/api/transcribe");
+  });
+
+  it("prefixes the events URL", () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.katalog.app");
+    expect(jobEventsUrl("j 1")).toBe("https://api.katalog.app/api/jobs/j%201/events");
+  });
+
+  it("leaves URLs relative when unset", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "");
+    expect(jobEventsUrl("j1")).toBe("/api/jobs/j1/events");
+    const fetchMock = mockFetch({ status: "ok" });
+    await getHealth();
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/health");
+  });
+});
+
+describe("mock mode", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("makes no network calls and reports narration as unavailable", async () => {
+    vi.stubEnv("VITE_USE_MOCK_API", "true");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await listLibrary({ mode: "all", source: "all", q: "" })).toHaveLength(4);
+    expect((await getHealth()).library_count).toBe(4);
+    await expect(narrateCard("x")).rejects.toThrow("Not available in mock mode");
+    await expect(transcribeAudio(new Blob(["x"]))).rejects.toThrow("Not available in mock mode");
+    const id = await startJob({ kind: "json", mode: "verify", source_type: "text", content: "claim" });
+    expect(jobEventsUrl(id)).toBe(`mock://jobs/${id}/events`);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { narrateCard } from "../api/client.ts";
+import { audioUrl } from "../api/config.ts";
 
 export type NarrationStatus = "idle" | "loading" | "playing" | "error";
 
@@ -98,7 +99,7 @@ export function useNarration(card: NarrationSubject) {
       if (!mountedRef.current) return;
     }
 
-    const audio = new Audio(url);
+    const audio = new Audio(audioUrl(url));
     const created: ActiveNarration = { audio, setStatus: updateStatus };
     audio.addEventListener("ended", () => {
       release(created);
