@@ -1,11 +1,12 @@
-# Katalog API
+# Katalog backend
 
-FastAPI backend for Katalog. It ships with Docker support, rate limiting, structured logging, RSA helpers and an optional Redis cache (disabled by default).
+FastAPI service that reads a source (text, article link, PDF, DOCX, YouTube video or transcribed voice), researches it with Tavily and a Nebius language model, stores the result as a card in SQLite and streams progress over server-sent events. It also transcribes recordings and narrates cards with ElevenLabs. The endpoints are listed in [../documentation/API.md](../documentation/API.md) and the design in [../documentation/ARCHITECTURE.md](../documentation/ARCHITECTURE.md).
 
-## Project Structure
+## Project structure
 
 ```
 backend/
+  main.py                       # Application entry point (app, CORS, static files, routers, startup seeding)
   src/
     api_endpoints/
       root_endpoint.py          # GET /
@@ -17,74 +18,38 @@ backend/
     core_specs/
       configuration/            # config_file.json + config_loader.py
       data/                     # general_data.json + data_loader.py
-    models/                     # Pydantic models (card_models.py)
+    models/                     # Pydantic card models (card_models.py)
     resources/
       cache/                    # Optional Redis cache (redis_client.py, redis_service.py)
-      clients/                  # External service clients (ElevenLabs stub)
-      extractors/               # Source extractors (YouTube stub)
+      clients/                  # nebius_client.py, tavily_client.py, elevenlabs_client.py
+      db/                       # SQLite connection and card repository
+      extractors/               # text, url, youtube, pdf and docx extractors
+      jobs/                     # In-memory job manager and event stream formatting
+      pipelines/                # pipeline_runner, explain_pipeline, verify_pipeline, prompts, verdict_guard
+      seed/                     # seed_cards.json and seed_loader.py
       errors.py                 # ExtractionError, UpstreamError
-      db/, mock_db_jsons/       # Reserved for the database and mock data
-    utils/                      # Logger, limiter, validators, crypto and file helpers
+    utils/                      # Logger, rate limiter, validators, crypto and file helpers
+  scripts/generate_seed.py      # Builds seed_cards.json from the live pipelines
   static/audio/                 # Cached narration audio, served at /static (git-ignored, created at startup)
   tests/                        # pytest suite
-  main.py                       # Application entry point
-  requirements.txt              # Python dependencies (UTF-8)
-  start.sh / start.bat          # Dev setup and launch scripts
+  requirements.txt              # Runtime dependencies
+  requirements-dev.txt          # Test and lint tools
+  start.sh / start.bat          # Setup and launch scripts
   DOCKERFILE, docker-compose.yml
   .env.example                  # Environment variable placeholders
 ```
 
-`GET /api/health` and the process endpoints below are implemented. The library and audio routes return `501 {"detail": "Not implemented"}` until they are filled in.
+## Quick start
 
-## Process endpoints
-
-Processing runs as a background job. Submit a source, then follow the job's progress over Server-Sent Events.
-
-| Method | Path | Request | Response |
-| --- | --- | --- | --- |
-| POST | `/api/process` | JSON `{ "mode": "explain" \| "verify", "source_type": "text" \| "url" \| "youtube" \| "voice", "content": string }` | `202 { "job_id": string }` |
-| POST | `/api/process-file` | multipart `file` (`.pdf` or `.docx`, max 10 MB) and `mode` | `202 { "job_id": string }` |
-| GET | `/api/jobs/{job_id}/events` | none | `text/event-stream` |
-
-Errors are JSON `{ "detail": string }`: `400` (empty content, invalid `mode` or `source_type`, empty file), `404` (unknown or expired job), `413` (file over 10 MB), `415` (unsupported file type, including `.doc`), `429` (rate limit), `503` (`NEBIUS_API_KEY` or `TAVILY_API_KEY` is missing). Validation happens before a job is created. YouTube input currently ends in an `error` event because transcript extraction is not available yet.
-
-### Event stream
-
-Each event has an `event:` name and one JSON object in `data:`. Events of a finished job are replayed to late subscribers, and the stream closes after `done` or `error`. Jobs expire after 15 minutes.
-
-```
-event: step
-data: {"index": 1, "total": 4, "key": "reading_source", "label": "Reading source"}
-
-event: done
-data: {"card": { ...LibraryCard... }}
-```
-
-- `step`: `index`, `total`, `key`, `label`. Explain mode has 4 steps (`reading_source`, `consulting_archives`, `drafting_specimen`, `binding_card`). Verify mode has 5 (`reading_source`, `extracting_claims`, `consulting_archives`, `weighing_evidence`, `binding_card`).
-- `done`: the stored card, `{ "card": LibraryCard }`.
-- `error`: `{ "message": string }` with a readable message. The card is not stored.
-
-## Seed data
-
-On startup, if the library has no cards, the server loads the cards in `src/resources/seed/seed_cards.json`. Existing libraries are never changed, and invalid entries are skipped with a warning.
-
-To regenerate the file from the live pipelines (4 cards: two explanations and two fact-checks), set `NEBIUS_API_KEY` and `TAVILY_API_KEY` in `.env` and run from `backend/`:
-
-```bash
-python scripts/generate_seed.py
-```
-
-This calls the live services, so it uses API credits.
-
-## Quick Start
+Python 3.12 is required.
 
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+python -m venv .venv
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
+pip install -r requirements.txt -r requirements-dev.txt
 cp .env.example .env              # Windows: copy .env.example .env
-python main.py                    # or: uvicorn main:app --reload
+python main.py
 ```
 
 - API: http://localhost:8000
@@ -97,7 +62,13 @@ Run `docker-compose up --build` from the `backend/` folder.
 ## Configuration
 
 - `.env` holds secrets and runtime settings. Copy `.env.example` to `.env` and fill in real values. Never commit `.env`.
-- `src/core_specs/configuration/config_file.json` holds network, logging and per-endpoint rate limits.
+- `src/core_specs/configuration/config_file.json` holds the settings that are not secrets. Its top-level keys:
+  - `defaults`: path of the general data file.
+  - `logging`: log level, log folder and file name.
+  - `email_validation`: allowed providers and top-level domains for the validator helper.
+  - `network`: Uvicorn app reference, port, host, reload, workers and proxy headers.
+  - `settings`: static folder and route, audio sub-folder, default CORS origin, `max_source_chars` (12,000), `max_upload_bytes` and `max_audio_bytes` (10 MB), `job_expiry_minutes` (15) and the allowed upload and audio extensions.
+  - `endpoints`: one entry per route with its prefix, tag, route path and rate limit (`request_limit` per `unit_of_time_for_limit`).
 - Redis is optional. Set `REDIS_ENABLED=true` (and the `REDIS_*` values) to enable it. When disabled, the cache helpers return `None` / `False`.
 
 ### Environment variables
@@ -106,11 +77,11 @@ Defined in `.env.example`. Real values only go in `.env`.
 
 | Name | Purpose | Default | Required |
 | --- | --- | --- | --- |
-| `SERVER_PORT` | Port the server listens on | `8000` | No |
-| `HOST` | Interface the server binds to | `0.0.0.0` | No |
-| `RELOAD` | Auto-reload on code changes (development) | `false` | No |
-| `WORKERS` | Number of server worker processes | `1` | No |
-| `LOG_LEVEL` | Logging verbosity | `info` | No |
+| `SERVER_PORT` | Host port used by `docker-compose.yml` and `start.sh` (`python main.py` uses `network.server_port` in `config_file.json`) | `8000` | No |
+| `HOST` | Reserved; `python main.py` binds to `network.host` in `config_file.json` | `0.0.0.0` | No |
+| `RELOAD` | Reserved; auto-reload is set by `network.reload` in `config_file.json` | `false` | No |
+| `WORKERS` | Reserved; worker count is set by `network.workers` in `config_file.json` | `1` | No |
+| `LOG_LEVEL` | Reserved; the log level is set by `logging.logging_level` in `config_file.json` | `info` | No |
 | `CORS_ORIGINS` | Comma-separated origins allowed by CORS | `http://localhost:5173` | No |
 | `DATABASE_PATH` | SQLite database file, relative to `backend/` | `src/resources/db/katalog.db` | No |
 | `REDIS_ENABLED` | Turn the optional Redis cache on | `false` | No |
@@ -122,7 +93,7 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `NEBIUS_BASE_URL` | Nebius OpenAI-compatible endpoint | `https://api.tokenfactory.nebius.com/v1/` | No |
 | `NEBIUS_MODEL` | Model used to generate cards | `Qwen/Qwen3-30B-A3B-Instruct-2507` | No |
 | `NEBIUS_MAX_TOKENS` | Output token limit per model answer (doubled once if an answer is cut off) | `4096` | No |
-| `TAVILY_API_KEY` | Tavily API key (web search and URL extraction) | empty | Yes, for verify mode and URL input |
+| `TAVILY_API_KEY` | Tavily API key (web search and URL extraction) | empty | Yes, for processing |
 | `ELEVENLABS_API_KEY` | ElevenLabs API key (transcription and narration) | empty | Yes, for voice and narration |
 | `ELEVENLABS_VOICE_ID` | ElevenLabs voice used for narration | `JBFqnCBsd6RMkjVDRZzb` | Yes, for narration |
 | `ELEVENLABS_TTS_MODEL` | ElevenLabs text-to-speech model | `eleven_multilingual_v2` | No |
@@ -134,19 +105,41 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `API_VERSION` | API version shown in the docs | `1.0.0` | No |
 | `API_DESCRIPTION` | Description shown in the API docs | `Katalog backend API` | No |
 
-`GET /api/health` reports `nebius`, `tavily` and `elevenlabs` as `true` when the matching API key is non-empty.
+`GET /api/health` reports `nebius`, `tavily` and `elevenlabs` as `true` when the matching API key is non-empty. `POST /api/process` and `POST /api/process-file` return 503 when `NEBIUS_API_KEY` or `TAVILY_API_KEY` is empty.
 
-**Model and voice notes.** `openai/gpt-oss-120b` is a stronger, slower alternative for `NEBIUS_MODEL`. The default voice `JBFqnCBsd6RMkjVDRZzb` is a premade ElevenLabs voice that works on free plans. Voices from the ElevenLabs library need a paid plan and return a 402 error on a free plan.
-## Library endpoints
+**Model and voice notes.** `openai/gpt-oss-120b` is a stronger, slower alternative for `NEBIUS_MODEL`. The default voice `JBFqnCBsd6RMkjVDRZzb` is a premade ElevenLabs voice that works on free plans. Voices from the ElevenLabs library need a paid plan and return a 402 error on a free plan, which the narrate endpoint reports as 502.
 
-- `GET /api/library` returns the stored cards, newest first. Optional query parameters: `mode` (`explain` or `verify`), `source_type` (`text`, `url`, `pdf`, `docx`, `youtube` or `voice`) and `q` (up to 200 characters, matched against title, summary and tags). Invalid values return 422.
-- `GET /api/library/{card_id}` returns `{ "card": ..., "related_ids": [...] }` where `related_ids` lists up to 5 other cards that share a tag. An unknown id returns 404.
+## Tests and lint
+
+Run from `backend/` with the virtual environment active:
+
+```bash
+python -m ruff check .
+python -m pytest
+python -m pytest --cov=src --cov-report=term-missing   # with coverage
+```
+
+The tests replace the Nebius, Tavily and ElevenLabs clients with mocks, so no keys or network access are needed.
+
 ## Adding an endpoint
 
 1. Add an entry under `endpoints` in `config_file.json` (prefix, tag, route, rate limit).
-2. Create a router under `src/api_endpoints/routers/<group>/` that reads that entry.
+2. Create a router under `src/api_endpoints/routers/<group>/` that reads that entry and applies the rate limit with the shared limiter.
 3. Register it in `main.py` with `app.include_router(...)`.
+4. Add tests under `tests/` and document the route in `../documentation/API.md`.
+
+## Seed data
+
+On startup, if the library has no cards, the server loads the cards in `src/resources/seed/seed_cards.json`. The library therefore starts with 4 sample specimens (two explanations and two fact-checks) when that file contains them. Existing libraries are never changed, a missing file is ignored, and invalid entries are skipped with a warning.
+
+To regenerate the file from the live pipelines, set `NEBIUS_API_KEY` and `TAVILY_API_KEY` in `.env` and run from `backend/`:
+
+```bash
+python scripts/generate_seed.py
+```
+
+This calls the live services, so it uses API credits.
 
 ## License
 
-See the repository `LICENSE`.
+See the repository [LICENSE](../LICENSE).
