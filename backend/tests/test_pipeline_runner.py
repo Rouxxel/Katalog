@@ -121,11 +121,11 @@ async def test_file_sources_use_matching_extractor(fake_pipelines, monkeypatch, 
     assert events[-1][1]["card"]["source_type"] == source_type
 
 
-async def test_youtube_stub_failure_becomes_error_event(fake_pipelines):
+async def test_youtube_invalid_link_becomes_error_event(fake_pipelines):
     events = await run_job(ProcessRequest(mode="explain", source_type="youtube", content="https://youtu.be/x"))
 
     assert events[-1][0] == "error"
-    assert "not available" in events[-1][1]["message"]
+    assert "valid YouTube" in events[-1][1]["message"]
     assert await card_repository.count() == 0
 
 
