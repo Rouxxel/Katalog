@@ -1,0 +1,161 @@
+# Architecture
+
+Katalog is a React single-page app in front of a FastAPI backend. The backend reads a source, asks a language model and a search service to do the research, stores the result as a card in SQLite and streams progress back to the browser.
+
+## 1. System context
+
+```mermaid
+flowchart LR
+    U["User in the browser"] --> FE["React app (Vite, port 5173)"]
+    FE -- "/api and /static" --> BE["FastAPI backend (port 8000)"]
+    BE --> DB[("SQLite database")]
+    BE -- "chat completions" --> NB["Nebius Token Factory"]
+    BE -- "search and extract" --> TV["Tavily"]
+    BE -- "speech to text, text to speech" --> EL["ElevenLabs"]
+    BE -. "optional cache" .-> RD[("Redis, off by default")]
+```
+
+The browser only talks to the backend. All third-party keys stay on the server. During development the Vite dev server proxies `/api` and `/static` to the backend, so the app uses same-origin URLs.
+
+## 2. Jobs and the event stream
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Backend API
+    participant J as Job manager
+    participant P as Pipeline runner
+    B->>A: POST /api/process (mode, source_type, content)
+    A->>A: Validate input and check API keys
+    A->>J: Create job
+    A->>P: Start background task
+    A-->>B: 202 job_id
+    B->>A: GET /api/jobs/{job_id}/events
+    A->>J: Subscribe (replays stored events)
+    P->>J: step reading_source
+    J-->>B: event: step
+    P->>J: step consulting_archives, and so on
+    J-->>B: event: step
+    P->>J: done (card) or error (message)
+    J-->>B: event: done or error
+    A-->>B: Stream closes
+```
+
+Submitting a source returns immediately with a job id. The job runs in the background and publishes `step` events, then one terminal `done` or `error` event. The job manager keeps the events of each job in memory for 15 minutes, so a browser that connects late first receives everything it missed.
+
+## 3. Verify pipeline
+
+```mermaid
+flowchart TD
+    S["Extracted source text"] --> X["LLM: extract up to 5 checkable claims"]
+    X --> Q{"Any claims?"}
+    Q -- no --> ERR["Job error: no checkable claims"]
+    Q -- yes --> T["Tavily search for each claim, in parallel"]
+    T --> C["Merge results, drop repeated URLs, number citations from 1"]
+    C --> L["LLM: judge each claim using only the numbered evidence"]
+    L --> Z{"Any citations found?"}
+    Z -- no --> U["Mark every claim UNVERIFIED"]
+    Z -- yes --> G
+    U --> G["Verdict guard"]
+    G --> R1["Drop citation ids that do not exist"]
+    R1 --> R2["Claim with no citation becomes UNVERIFIED"]
+    R2 --> R3["All claims UNVERIFIED means overall UNVERIFIED"]
+    R3 --> R4["Make overall verdict consistent with the claims"]
+    R4 --> D["Card draft with report and citations"]
+```
+
+The verdict guard (`backend/src/resources/pipelines/verdict_guard.py`) is plain code that runs after the model. Its rules:
+
+1. Citation ids that are not in the citation list are removed from each claim.
+2. A claim left without a citation becomes `UNVERIFIED`.
+3. If every claim is `UNVERIFIED`, or there are no claims, the overall verdict is `UNVERIFIED`.
+4. With a single claim, the overall verdict equals that claim's verdict.
+5. `VERIFIED` overall requires every claim to be `VERIFIED`. Otherwise it becomes `MOSTLY_ACCURATE`. `UNVERIFIED` claims are ignored in this check when other claims have verdicts.
+6. If no claim is `VERIFIED` or `MOSTLY_ACCURATE`, the overall verdict cannot be either of them. It becomes the most common of `MISLEADING` and `DISPUTED`, and a tie goes to `MISLEADING`.
+
+The Explain pipeline is shorter: the model finds the topic and up to 3 search queries, Tavily searches them, and the model writes the four explanation sections with `[n]` markers. Markers that do not match a real citation are removed.
+
+## 4. Card data model
+
+```mermaid
+classDiagram
+    class LibraryCard {
+        +string id
+        +string call_number
+        +string created_at
+        +string mode
+        +string source_type
+        +string source_label
+        +string title
+        +string[] tags
+        +string summary
+        +string audio_url
+    }
+    class ExplanationSections {
+        +string mental_model
+        +string deep_dive
+        +string nuances_and_misconceptions
+        +string curiosity_prompt
+    }
+    class VerificationReport {
+        +string overall_verdict
+        +string confidence_note
+        +string missing_context
+    }
+    class FactClaimResult {
+        +string claim
+        +string verdict
+        +string explanation
+        +int[] citation_ids
+    }
+    class SourceCitation {
+        +int id
+        +string title
+        +string url
+        +string domain
+        +string snippet
+    }
+    LibraryCard "1" o-- "0..1" ExplanationSections : explain mode
+    LibraryCard "1" o-- "0..1" VerificationReport : verify mode
+    LibraryCard "1" o-- "*" SourceCitation : citations
+    VerificationReport "1" o-- "*" FactClaimResult : claims
+    FactClaimResult ..> SourceCitation : cites by id
+```
+
+`mode` is `explain` or `verify`. `source_type` is one of `text`, `url`, `pdf`, `docx`, `youtube` or `voice`. Verdicts are `VERIFIED`, `MOSTLY_ACCURATE`, `DISPUTED`, `MISLEADING` or `UNVERIFIED`. An Explain card has `explanation_sections` and no report. A Verify card has a `verification_report` and no sections. Each card is stored as one JSON document in a `cards` table, with tags in a separate `card_tags` table for search and related cards.
+
+## 5. Backend module layout
+
+```mermaid
+flowchart TD
+    M["main.py: app, CORS, static files, routers"] --> R["api_endpoints/routers"]
+    R --> RS["system: health"]
+    R --> RP["process: submit and event stream"]
+    R --> RL["library: list and detail"]
+    R --> RA["audio: transcribe and narrate"]
+    RP --> JM["resources/jobs: job manager"]
+    RP --> PR["resources/pipelines: runner, explain, verify, prompts, verdict guard"]
+    PR --> EX["resources/extractors: text, url, youtube, pdf, docx"]
+    PR --> CL["resources/clients: nebius, tavily, elevenlabs"]
+    PR --> DBR["resources/db: card repository"]
+    RL --> DBR
+    RA --> CL
+    RA --> DBR
+    M --> CS["core_specs: config file and loaders"]
+    M --> SD["resources/seed: sample cards"]
+    SD --> DBR
+    R --> UT["utils: logger, rate limiter"]
+```
+
+Each router reads its path, tag and rate limit from `core_specs/configuration/config_file.json`. Pipelines receive plain extracted text, so they do not depend on where the source came from.
+
+## Design decisions
+
+- **Event stream instead of polling.** A job takes 10 to 30 seconds. Server-sent events let the UI show each step as it happens, with no repeated requests. Events are stored per job, so a client that connects after the job started or finished still receives the whole history.
+- **Tavily Extract for URLs.** The server never downloads a URL a user typed. Tavily fetches and cleans the page, which removes a whole class of server-side request forgery risks. Links with credentials, IP addresses and `localhost` are also rejected before the call.
+- **Verdict guard.** A language model can claim a source supports a verdict when it does not. The guard enforces the citation rule in code, so an unsupported verdict can never be stored as anything but `UNVERIFIED`.
+- **Untrusted content in prompts.** Source text, search evidence and extracted claims are wrapped in delimiter tags, angle brackets inside them are escaped, and the system prompt tells the model to treat everything inside the tags as data, not instructions.
+- **Structured model output.** The model client asks for JSON that matches a schema, tolerates fenced or long answers, retries once on malformed output and doubles the token limit once when an answer is cut off.
+- **Optional Redis.** Redis is off by default (`REDIS_ENABLED=false`). When it is off, the cache helpers return empty results, so the app runs with SQLite and memory only.
+- **Cached narration.** Audio is written to `backend/static/audio/<card_id>.mp3` the first time it is requested and reused afterwards, which saves speech credits.
+- **Bounded input and jobs.** Source text is cut at 12,000 characters, uploads and recordings are limited to 10 MB, and every endpoint has a per-minute rate limit.
