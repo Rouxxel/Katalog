@@ -1,6 +1,7 @@
 ﻿"""Nebius Token Factory client (OpenAI-compatible) returning structured JSON."""
 
 import json
+import logging
 import os
 import re
 
@@ -9,6 +10,7 @@ from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
 from src.resources.errors import UpstreamError
+from src.utils.custom_logger import format_fields, log_handler
 
 load_dotenv()
 
@@ -20,10 +22,38 @@ TEMPERATURE = 0.2
 _FENCE_PATTERN = re.compile(r"^```[A-Za-z0-9_-]*\s*\n?(.*?)\n?```\s*$", re.DOTALL)
 
 
+def _upstream_error(message: str, cause_type: str, status: int | None = None) -> UpstreamError:
+    """Build an UpstreamError that also carries the details the job log line reports."""
+    error = UpstreamError(SERVICE_NAME, message)
+    error.cause_type = cause_type
+    error.status_code = status
+    error.model = _model()
+    return error
+
+
+def _log_failure(level: int, cause_type: str, status: int | None, outcome: str, attempt: int, attempts: int) -> None:
+    log_handler.log(
+        level,
+        "upstream_failure "
+        + format_fields(
+            service=SERVICE_NAME,
+            action="chat",
+            attempt=f"{attempt}/{attempts}",
+            outcome=outcome,
+            error=cause_type,
+            status=status,
+            model=_model(),
+        ),
+    )
+
+
 def _require_env(name: str) -> str:
     value = os.getenv(name, "").strip()
     if not value:
-        raise UpstreamError(SERVICE_NAME, f"missing required environment variable {name}")
+        log_handler.error(
+            "upstream_failure " + format_fields(service=SERVICE_NAME, error="MissingConfig", variable=name)
+        )
+        raise _upstream_error(f"missing required environment variable {name}", "MissingConfig")
     return value
 
 
@@ -103,6 +133,15 @@ def _parse_json_object(content: str | None) -> dict | None:
     return _loads_object(candidate) if candidate else None
 
 
+def _sdk_error_message(exc: openai.OpenAIError) -> str:
+    """Readable message for an SDK failure, naming the variable to check for configuration mistakes."""
+    if isinstance(exc, openai.NotFoundError):
+        return f'The {SERVICE_NAME} model "{_model()}" was not found. Check NEBIUS_MODEL.'
+    if isinstance(exc, openai.AuthenticationError):
+        return "The API key was rejected. Check NEBIUS_API_KEY."
+    return f"request failed ({type(exc).__name__})"
+
+
 async def _complete(
     client: AsyncOpenAI, messages: list[dict], response_format: dict, max_tokens: int
 ) -> tuple[str | None, str | None]:
@@ -142,24 +181,34 @@ async def chat_json(system: str, user: str, schema_name: str, schema: dict) -> d
     max_tokens = _max_tokens()
     for position, (messages, response_format) in enumerate(requests, start=1):
         is_last = position == len(requests)
+        attempts = len(requests)
         try:
             content, finish = await _complete(client, messages, response_format, max_tokens)
-        except openai.BadRequestError:
+        except openai.BadRequestError as exc:
+            status = getattr(exc, "status_code", None)
             if is_last:
-                raise UpstreamError(SERVICE_NAME, "request was rejected by the server") from None
+                _log_failure(logging.ERROR, type(exc).__name__, status, "gave_up", position, attempts)
+                raise _upstream_error("request was rejected by the server", type(exc).__name__, status) from None
+            _log_failure(logging.WARNING, type(exc).__name__, status, "retry", position, attempts)
             continue
         except openai.OpenAIError as exc:
-            raise UpstreamError(SERVICE_NAME, f"request failed ({type(exc).__name__})") from None
+            status = getattr(exc, "status_code", None)
+            _log_failure(logging.ERROR, type(exc).__name__, status, "gave_up", position, attempts)
+            raise _upstream_error(_sdk_error_message(exc), type(exc).__name__, status) from None
 
         # A cut-off answer is a looping answer, so it is retried in the other mode, not with more tokens.
         if finish == "length":
             if is_last:
-                raise UpstreamError(SERVICE_NAME, "model answer was too long (cut off at the length limit)")
+                _log_failure(logging.ERROR, "LengthLimit", None, "gave_up", position, attempts)
+                raise _upstream_error("model answer was too long (cut off at the length limit)", "LengthLimit")
+            _log_failure(logging.WARNING, "LengthLimit", None, "retry", position, attempts)
             continue
 
         parsed = _parse_json_object(content)
         if parsed is not None:
             return parsed
         if is_last:
-            raise UpstreamError(SERVICE_NAME, "model returned invalid JSON after retry")
-    raise UpstreamError(SERVICE_NAME, "model returned no usable answer")
+            _log_failure(logging.ERROR, "InvalidJson", None, "gave_up", position, attempts)
+            raise _upstream_error("model returned invalid JSON after retry", "InvalidJson")
+        _log_failure(logging.WARNING, "InvalidJson", None, "retry", position, attempts)
+    raise _upstream_error("model returned no usable answer", "NoAnswer")

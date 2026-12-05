@@ -5,6 +5,7 @@ Event order: ``step`` events (``reading_source`` first, ``binding_card`` last), 
 stored card, or ``error`` with a readable message.
 """
 
+import time
 from dataclasses import dataclass, replace
 
 from src.resources.db import card_repository
@@ -19,7 +20,7 @@ from src.resources.extractors import (
 )
 from src.resources.jobs import job_manager
 from src.resources.pipelines import explain_pipeline, verify_pipeline
-from src.utils.custom_logger import log_handler
+from src.utils.custom_logger import format_fields, log_handler
 
 STEPS: dict[str, list[tuple[str, str]]] = {
     "explain": [
@@ -81,27 +82,64 @@ async def _extract(request: ProcessRequest) -> ExtractedSource:
     raise ExtractionError("This kind of source is not supported")
 
 
+def _log_failure(job_id: str, request: ProcessRequest, step: str, seconds: float, exc: Exception) -> None:
+    """Write one greppable ERROR line. Only identifiers and exception details, never source text."""
+    if isinstance(exc, UpstreamError):
+        service = exc.service
+        error = getattr(exc, "cause_type", None) or type(exc).__name__
+    elif isinstance(exc, ExtractionError):
+        service = "extractor"
+        error = type(exc).__name__
+    else:
+        service = "internal"
+        error = type(exc).__name__
+    log_handler.error(
+        "job_failed "
+        + format_fields(
+            job_id=job_id,
+            mode=request.mode,
+            source_type=request.source_type,
+            step=step,
+            service=service,
+            error=error,
+            status=getattr(exc, "status_code", None),
+            model=getattr(exc, "model", None),
+            seconds=f"{seconds:.2f}",
+        )
+    )
+
+
 async def run(job_id: str, request: ProcessRequest) -> None:
     """Process ``request`` and publish its events to ``job_id``. Never raises."""
     mode = request.mode
+    current_step = "reading_source"
+    started = time.perf_counter()
+    log_handler.info("job_started " + format_fields(job_id=job_id, mode=mode, source_type=request.source_type))
 
     def report_step(key: str) -> None:
+        nonlocal current_step
+        current_step = key
         _publish_step(job_id, mode, key)
 
     try:
-        _publish_step(job_id, mode, "reading_source")
+        report_step("reading_source")
         source = await _extract(request)
         pipeline = explain_pipeline if mode == "explain" else verify_pipeline
         draft = await pipeline.run(source, report_step)
-        _publish_step(job_id, mode, "binding_card")
+        report_step("binding_card")
         card = await card_repository.insert_card(draft)
         _publish(job_id, "done", {"card": card.model_dump(mode="json")})
+        seconds = f"{time.perf_counter() - started:.2f}"
+        log_handler.info(
+            "job_finished " + format_fields(job_id=job_id, mode=mode, source_type=request.source_type, seconds=seconds)
+        )
     except ExtractionError as exc:
+        _log_failure(job_id, request, current_step, time.perf_counter() - started, exc)
         _publish(job_id, "error", {"message": exc.message})
     except UpstreamError as exc:
+        _log_failure(job_id, request, current_step, time.perf_counter() - started, exc)
         message = f"The {exc.service} service could not complete the request: {exc.message}"
         _publish(job_id, "error", {"message": message})
     except Exception as exc:
-        # Log only the exception type so request content never reaches the logs.
-        log_handler.error(f"Unexpected failure while processing a job ({type(exc).__name__})")
+        _log_failure(job_id, request, current_step, time.perf_counter() - started, exc)
         _publish(job_id, "error", {"message": GENERIC_ERROR})

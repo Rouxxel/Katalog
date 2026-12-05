@@ -90,6 +90,20 @@ else:
     log_handler.warning(f"Current working directory: {os.getcwd()}, File logging "
                         f"unavailable - console only")
 
+def format_fields(**fields: object) -> str:
+    """Render ``key=value`` pairs on one greppable line, skipping ``None`` values.
+
+    Whitespace inside a value becomes ``_`` so every field stays one token. Callers pass only
+    identifiers and counts, never request or response bodies, source text or credentials.
+    """
+    parts = []
+    for key, value in fields.items():
+        if value is None:
+            continue
+        parts.append(f"{key}={'_'.join(str(value).split())}")
+    return " ".join(parts)
+
+
 # --- Shutdown function ---
 def shutdown_logger():
     """

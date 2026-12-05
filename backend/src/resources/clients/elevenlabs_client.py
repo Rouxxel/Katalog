@@ -15,6 +15,7 @@ import httpx
 from dotenv import load_dotenv
 
 from src.resources.errors import UpstreamError
+from src.utils.custom_logger import format_fields, log_handler
 
 load_dotenv()
 
@@ -29,10 +30,31 @@ class MissingConfigError(UpstreamError):
     """Raised when a required environment variable is not set (the router maps it to 503)."""
 
 
+def _fail(
+    action: str,
+    message: str,
+    cause_type: str,
+    status: int | None = None,
+    error_class: type[UpstreamError] = UpstreamError,
+) -> UpstreamError:
+    """Log the failure once and return the error carrying the details the job log line reports."""
+    log_handler.error(
+        "upstream_failure "
+        + format_fields(service=SERVICE_NAME, action=action, outcome="gave_up", error=cause_type, status=status)
+    )
+    error = error_class(SERVICE_NAME, message)
+    error.cause_type = cause_type
+    error.status_code = status
+    error.model = None
+    return error
+
+
 def _require_env(name: str) -> str:
     value = os.getenv(name, "").strip()
     if not value:
-        raise MissingConfigError(SERVICE_NAME, f"missing required environment variable {name}")
+        raise _fail(
+            "setup", f"missing required environment variable {name}", "MissingConfig", error_class=MissingConfigError
+        )
     return value
 
 
@@ -45,9 +67,14 @@ async def _post(url: str, action: str, **kwargs) -> httpx.Response:
         async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
             response = await client.post(url, **kwargs)
     except httpx.HTTPError as exc:
-        raise UpstreamError(SERVICE_NAME, f"{action} request failed ({type(exc).__name__})") from None
-    if response.status_code >= 400:
-        raise UpstreamError(SERVICE_NAME, f"{action} failed with HTTP status {response.status_code}")
+        raise _fail(action, f"{action} request failed ({type(exc).__name__})", type(exc).__name__) from None
+    status = response.status_code
+    if status == 401:
+        raise _fail(
+            action, f"{action} was rejected with HTTP status 401. Check ELEVENLABS_API_KEY.", "HTTPStatusError", status
+        )
+    if status >= 400:
+        raise _fail(action, f"{action} failed with HTTP status {status}", "HTTPStatusError", status)
     return response
 
 
@@ -64,7 +91,7 @@ async def synthesize(text: str) -> bytes:
         json={"text": text, "model_id": model_id},
     )
     if not response.content:
-        raise UpstreamError(SERVICE_NAME, "narration returned no audio")
+        raise _fail("narration", "narration returned no audio", "NoContent")
     return response.content
 
 
@@ -83,7 +110,7 @@ async def transcribe(data: bytes, filename: str) -> str:
     try:
         text = response.json().get("text")
     except (ValueError, AttributeError):
-        raise UpstreamError(SERVICE_NAME, "transcription returned an unreadable response") from None
+        raise _fail("transcription", "transcription returned an unreadable response", "UnreadableResponse") from None
     if not isinstance(text, str):
-        raise UpstreamError(SERVICE_NAME, "transcription response had no text")
+        raise _fail("transcription", "transcription response had no text", "NoContent")
     return text.strip()

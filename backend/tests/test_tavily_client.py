@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
+from tavily.errors import InvalidAPIKeyError
 
 from src.resources.clients import tavily_client
 from src.resources.errors import UpstreamError
@@ -114,3 +115,28 @@ async def test_missing_key_raises_without_leaking_values(monkeypatch):
     message = str(exc_info.value)
     assert "TAVILY_API_KEY" in message
     assert FAKE_KEY not in message
+
+
+async def test_failure_is_logged_at_error_without_the_query(install, caplog):
+    install(FakeTavily(error=RuntimeError("boom")))
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError):
+        await tavily_client.search("private query words")
+
+    errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert len(errors) == 1
+    assert "service=tavily" in errors[0] and "error=RuntimeError" in errors[0] and "action=search" in errors[0]
+    assert "private query words" not in caplog.text
+    assert FAKE_KEY not in caplog.text
+
+
+async def test_rejected_key_names_the_variable(install, caplog):
+    install(FakeTavily(error=InvalidAPIKeyError("Unauthorized: invalid API key")))
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError) as exc_info:
+        await tavily_client.extract("https://a.test")
+
+    assert "TAVILY_API_KEY" in exc_info.value.message
+    assert FAKE_KEY not in exc_info.value.message
+    errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert "error=InvalidAPIKeyError" in errors[0]
