@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 
 #Other files imports
 from src.core_specs.configuration.config_loader import config_loader
+from src.resources.db import card_repository
 from src.utils.limiter import limiter as SlowLimiter
 
 """API ROUTER-----------------------------------------------------------"""
@@ -31,7 +32,7 @@ async def health(request: Request):
     """Return API status. Service flags are True when the matching API key is set."""
     return {
         "status": "ok",
-        "library_count": 0,  # wired to the database in a later issue
+        "library_count": await card_repository.count(),
         "services": {
             "nebius": _key_is_set("NEBIUS_API_KEY"),
             "tavily": _key_is_set("TAVILY_API_KEY"),
