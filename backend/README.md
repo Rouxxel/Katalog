@@ -76,7 +76,7 @@ INFO  | job_finished job_id=51a0... mode=explain source_type=text seconds=17.40
 ```
 
 - `job_started` and `job_finished` (INFO) bracket every job. A failed job writes one `job_failed` line (ERROR) with the job id, mode, source type, the step that was running, the service (`nebius`, `tavily`, `elevenlabs`, `extractor` or `internal`), the exception type, the HTTP status when there is one, and the Nebius model for Nebius failures.
-- The service clients also log where a failure happens: `upstream_failure` at WARNING for a retry and ERROR when giving up. The audio routes log `request_failed` when ElevenLabs fails.
+- The service clients also log where a failure happens: `upstream_failure` at WARNING for a retry and ERROR when giving up. The audio routes log `request_failed` when ElevenLabs fails. A Tavily page read that returns no content (`error=NoContent`) is logged at WARNING, because the article extractor then falls back to search excerpts.
 - Request and response bodies, source text, API keys and the `Authorization` header are never logged.
 - A wrong `NEBIUS_MODEL` shows up as `The nebius model "..." was not found. Check NEBIUS_MODEL.` in the job error and in the log. A rejected key names the variable (`NEBIUS_API_KEY`, `TAVILY_API_KEY` or `ELEVENLABS_API_KEY`) and never the key.
 
@@ -103,7 +103,9 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `RELOAD` | Reserved; auto-reload is set by `network.reload` in `config_file.json` | `false` | No |
 | `WORKERS` | Reserved; worker count is set by `network.workers` in `config_file.json` | `1` | No |
 | `LOG_LEVEL` | Reserved; the log level is set by `logging.logging_level` in `config_file.json` | `info` | No |
-| `CORS_ORIGINS` | Comma-separated origins allowed by CORS | `http://localhost:5173` | No |
+| `CORS_ORIGINS` | Comma-separated origins allowed by CORS (set it to the frontend domain when hosted) | `http://localhost:5173` | No |
+| `CORS_ORIGIN_REGEX` | Optional regular expression for extra allowed origins, for example `https://katalog-.*\.vercel\.app` for preview deployments | empty | No |
+| `PORT` | Port the server binds to. Hosts such as Render set it. When set, it overrides `network.server_port` | not set | No |
 | `DATABASE_PATH` | SQLite database file, relative to `backend/` | `src/resources/db/katalog.db` | No |
 | `REDIS_ENABLED` | Turn the optional Redis cache on | `false` | No |
 | `REDIS_HOST` | Redis host | `localhost` | Only if Redis is enabled |
@@ -127,6 +129,13 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `API_DESCRIPTION` | Description shown in the API docs | `Katalog backend API` | No |
 
 `GET /api/health` reports `nebius`, `tavily` and `elevenlabs` as `true` when the matching API key is non-empty. `POST /api/process` and `POST /api/process-file` return 503 when `NEBIUS_API_KEY` or `TAVILY_API_KEY` is empty.
+
+### Hosting
+
+- **Port.** `python main.py` binds to `0.0.0.0` and to the `PORT` variable when it is set (Render sets it). Without `PORT` it uses `network.server_port` from `config_file.json`.
+- **Client address.** Uvicorn trusts forwarded headers from any proxy (`forwarded_allow_ips="*"`), so the rate limiter counts requests per real client IP instead of the address of the host's proxy.
+- **CORS.** `CORS_ORIGINS` lists exact origins. `CORS_ORIGIN_REGEX` adds a pattern, for example `https://katalog-.*\.vercel\.app` for preview deployments. An origin is allowed when it matches either one.
+- **Blueprint.** `render.yaml` at the repository root describes the Render web service. See the Deployment section of the [root README](../README.md#deployment).
 
 **Model and voice notes.** `openai/gpt-oss-120b` is a stronger, slower alternative for `NEBIUS_MODEL`. The default voice `JBFqnCBsd6RMkjVDRZzb` is a premade ElevenLabs voice that works on free plans. Voices from the ElevenLabs library need a paid plan and return a 402 error on a free plan, which the narrate endpoint reports as 502.
 

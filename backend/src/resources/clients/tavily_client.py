@@ -1,5 +1,6 @@
 """Tavily client for web search and URL extraction."""
 
+import logging
 import os
 from urllib.parse import urlparse
 
@@ -15,10 +16,11 @@ load_dotenv()
 SERVICE_NAME = "tavily"
 
 
-def _fail(action: str, message: str, cause_type: str) -> UpstreamError:
+def _fail(action: str, message: str, cause_type: str, level: int = logging.ERROR) -> UpstreamError:
     """Log the failure once and return the error carrying the details the job log line reports."""
-    log_handler.error(
-        "upstream_failure " + format_fields(service=SERVICE_NAME, action=action, outcome="gave_up", error=cause_type)
+    log_handler.log(
+        level,
+        "upstream_failure " + format_fields(service=SERVICE_NAME, action=action, outcome="gave_up", error=cause_type),
     )
     error = UpstreamError(SERVICE_NAME, message)
     error.cause_type = cause_type
@@ -83,6 +85,7 @@ async def extract(url: str) -> dict:
 
     results = response.get("results", [])
     if not results:
-        raise _fail("extract", "extract returned no content for the url", "NoContent")
+        #The URL extractor falls back to search excerpts for this case, so it is logged as a warning
+        raise _fail("extract", "extract returned no content for the url", "NoContent", level=logging.WARNING)
     first = results[0]
     return {"title": first.get("title") or "", "text": first.get("raw_content") or ""}
