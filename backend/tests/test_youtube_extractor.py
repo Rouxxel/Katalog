@@ -109,6 +109,11 @@ def test_invalid_urls_are_rejected(url):
         youtube_extractor.parse_video_id(url)
 
 
+@pytest.fixture
+def oembed_down(monkeypatch):
+    _mock_http(monkeypatch, lambda request: httpx.Response(404))
+
+
 async def test_extract_returns_transcript_and_title(transcript_api, oembed):
     result = await youtube_extractor.extract(f"https://youtu.be/{VIDEO_ID}")
 
@@ -136,21 +141,21 @@ async def test_rejected_url_never_reaches_the_library(transcript_api, oembed):
     assert oembed == []
 
 
-async def test_transcripts_disabled_raises_extraction_error(transcript_api, oembed):
+async def test_transcripts_disabled_raises_extraction_error(transcript_api, oembed_down):
     transcript_api["error"] = TranscriptsDisabled(VIDEO_ID)
 
     with pytest.raises(ExtractionError, match="No transcript"):
         await youtube_extractor.extract(f"https://youtu.be/{VIDEO_ID}")
 
 
-async def test_no_transcript_at_all_raises_extraction_error(transcript_api, oembed):
+async def test_no_transcript_at_all_raises_extraction_error(transcript_api, oembed_down):
     transcript_api["list"] = FakeTranscriptList(None, [])
 
     with pytest.raises(ExtractionError, match="No transcript"):
         await youtube_extractor.extract(f"https://youtu.be/{VIDEO_ID}")
 
 
-async def test_empty_transcript_raises_extraction_error(transcript_api, oembed):
+async def test_empty_transcript_raises_extraction_error(transcript_api, oembed_down):
     transcript_api["list"] = FakeTranscriptList(FakeTranscript(["", "  "]))
 
     with pytest.raises(ExtractionError, match="No transcript"):
@@ -192,3 +197,56 @@ async def test_long_transcript_is_truncated(transcript_api, oembed):
 
     assert result.text.endswith(TRUNCATION_MARKER)
     assert len(result.text) == MAX_CHARS + len(TRUNCATION_MARKER)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [TranscriptsDisabled(VIDEO_ID), None],
+    ids=["transcripts_disabled", "empty_transcript"],
+)
+async def test_video_without_transcript_falls_back_to_title_and_channel(transcript_api, monkeypatch, error):
+    if error is not None:
+        transcript_api["error"] = error
+    else:
+        transcript_api["list"] = FakeTranscriptList(FakeTranscript([" "]))
+    metadata = {"title": " Esotericism 101 ", "author_name": "Ada"}
+    _mock_http(monkeypatch, lambda request: httpx.Response(200, json=metadata))
+
+    result = await youtube_extractor.extract(f"https://youtu.be/{VIDEO_ID}")
+
+    assert result.text == "Video title: Esotericism 101 Channel: Ada"
+    assert result.label == "Esotericism 101 (no transcript)"
+    assert result.source_type == "youtube"
+
+
+async def test_title_only_fallback_when_channel_is_missing(transcript_api, monkeypatch):
+    transcript_api["list"] = FakeTranscriptList(None, [])
+    _mock_http(monkeypatch, lambda request: httpx.Response(200, json={"title": "Just a title"}))
+
+    result = await youtube_extractor.extract(f"https://youtu.be/{VIDEO_ID}")
+
+    assert result.text == "Video title: Just a title"
+    assert result.label == "Just a title (no transcript)"
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        lambda request: httpx.Response(404),
+        lambda request: httpx.Response(200, json={"title": "  ", "author_name": "Ada"}),
+        lambda request: httpx.Response(200, json=["unexpected"]),
+    ],
+)
+async def test_no_transcript_and_no_title_raises(transcript_api, monkeypatch, handler):
+    transcript_api["error"] = TranscriptsDisabled(VIDEO_ID)
+    _mock_http(monkeypatch, handler)
+
+    with pytest.raises(ExtractionError, match="No transcript"):
+        await youtube_extractor.extract(f"https://youtu.be/{VIDEO_ID}")
+
+
+async def test_unexpected_failure_does_not_use_the_title_fallback(transcript_api, oembed):
+    transcript_api["error"] = RuntimeError("boom")
+
+    with pytest.raises(ExtractionError, match="could not be read"):
+        await youtube_extractor.extract(f"https://youtu.be/{VIDEO_ID}")

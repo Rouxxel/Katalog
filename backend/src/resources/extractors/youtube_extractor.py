@@ -65,31 +65,49 @@ def _fetch_transcript_text(video_id: str) -> str:
     return " ".join(snippet.text.strip() for snippet in fetched if snippet.text.strip())
 
 
-async def _fetch_title(url: str, video_id: str) -> str:
-    fallback = f"YouTube video {video_id}"
+async def _fetch_oembed(url: str) -> dict:
+    """Return the oEmbed metadata of a video, or an empty dict when it cannot be read."""
     try:
         async with httpx.AsyncClient(timeout=OEMBED_TIMEOUT_SECONDS) as client:
             response = await client.get(OEMBED_URL, params={"url": url, "format": "json"})
             response.raise_for_status()
-            title = response.json().get("title")
-    except (httpx.HTTPError, ValueError, AttributeError):
-        return fallback
-    if isinstance(title, str) and title.strip():
-        return title.strip()
-    return fallback
+            data = response.json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _clean(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+async def _title_only_source(url: str) -> ExtractedSource:
+    """Describe a video that has no transcript by its title and channel, so the topic can still be researched."""
+    metadata = await _fetch_oembed(url)
+    title = _clean(metadata.get("title"))
+    if not title:
+        raise ExtractionError("No transcript is available for this video.")
+    text = f"Video title: {title}"
+    author = _clean(metadata.get("author_name"))
+    if author:
+        text += f" Channel: {author}"
+    return ExtractedSource(text=truncate(text), label=f"{title} (no transcript)", source_type=SOURCE_TYPE)
 
 
 async def extract(url: str) -> ExtractedSource:
-    """Read the transcript of a YouTube video, labelled with the video title."""
+    """Read the transcript of a YouTube video, labelled with the video title.
+
+    A video without a transcript falls back to its title and channel.
+    """
     video_id = parse_video_id(url)
     clean_url = url.strip()
     try:
         text = await asyncio.to_thread(_fetch_transcript_text, video_id)
     except YouTubeTranscriptApiException:
-        raise ExtractionError("No transcript is available for this video.") from None
+        return await _title_only_source(clean_url)
     except Exception:
         raise ExtractionError("The transcript of this video could not be read. Please try again.") from None
     if not text:
-        raise ExtractionError("No transcript is available for this video.")
-    label = await _fetch_title(clean_url, video_id)
-    return ExtractedSource(text=truncate(text), label=label, source_type=SOURCE_TYPE)
+        return await _title_only_source(clean_url)
+    title = _clean((await _fetch_oembed(clean_url)).get("title")) or f"YouTube video {video_id}"
+    return ExtractedSource(text=truncate(text), label=title, source_type=SOURCE_TYPE)

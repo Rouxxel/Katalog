@@ -85,6 +85,8 @@ Status codes:
 
 All input checks run before the job is created. Problems with the source itself (an unreadable link, a video without captions) are reported later as an `error` event.
 
+Two fallbacks keep some unreadable sources usable, and both show on the card in `source_label`. When a page cannot be fetched, the excerpt of a search limited to the same site is used and the label ends in `(excerpt)`. When a video has no transcript, its title and channel are used and the label ends in `(no transcript)`. If neither works, the job ends with an `error` event, for example "This site does not allow automatic reading. Paste the text of the page instead."
+
 ```bash
 curl -X POST http://localhost:8000/api/process \
   -H "Content-Type: application/json" \
