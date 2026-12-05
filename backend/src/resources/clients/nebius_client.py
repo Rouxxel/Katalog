@@ -18,31 +18,43 @@ SERVICE_NAME = "nebius"
 DEFAULT_BASE_URL = "https://api.tokenfactory.nebius.com/v1/"
 DEFAULT_MODEL = "Qwen/Qwen3-30B-A3B-Instruct-2507"
 DEFAULT_MAX_TOKENS = 4096
+VLM_ENV = "NEBIUS_VLM_MODEL"
 TEMPERATURE = 0.2
 _FENCE_PATTERN = re.compile(r"^```[A-Za-z0-9_-]*\s*\n?(.*?)\n?```\s*$", re.DOTALL)
 
 
-def _upstream_error(message: str, cause_type: str, status: int | None = None) -> UpstreamError:
+def _upstream_error(
+    message: str, cause_type: str, status: int | None = None, model: str | None = None
+) -> UpstreamError:
     """Build an UpstreamError that also carries the details the job log line reports."""
     error = UpstreamError(SERVICE_NAME, message)
     error.cause_type = cause_type
     error.status_code = status
-    error.model = _model()
+    error.model = model or _model()
     return error
 
 
-def _log_failure(level: int, cause_type: str, status: int | None, outcome: str, attempt: int, attempts: int) -> None:
+def _log_failure(
+    level: int,
+    cause_type: str,
+    status: int | None,
+    outcome: str,
+    attempt: int,
+    attempts: int,
+    action: str = "chat",
+    model: str | None = None,
+) -> None:
     log_handler.log(
         level,
         "upstream_failure "
         + format_fields(
             service=SERVICE_NAME,
-            action="chat",
+            action=action,
             attempt=f"{attempt}/{attempts}",
             outcome=outcome,
             error=cause_type,
             status=status,
-            model=_model(),
+            model=model or _model(),
         ),
     )
 
@@ -65,6 +77,11 @@ def _build_client() -> AsyncOpenAI:
 
 def _model() -> str:
     return os.getenv("NEBIUS_MODEL", "").strip() or DEFAULT_MODEL
+
+
+def vlm_model() -> str:
+    """The vision model name, or an empty string when image input is not configured."""
+    return os.getenv(VLM_ENV, "").strip()
 
 
 def _max_tokens() -> int:
@@ -212,3 +229,38 @@ async def chat_json(system: str, user: str, schema_name: str, schema: dict) -> d
             raise _upstream_error("model returned invalid JSON after retry", "InvalidJson")
         _log_failure(logging.WARNING, "InvalidJson", None, "retry", position, attempts)
     raise _upstream_error("model returned no usable answer", "NoAnswer")
+
+
+async def describe_image(system: str, user_text: str, data_url: str) -> str:
+    """Ask the vision model about one image (a base64 data URL) and return its plain-text answer."""
+    model = vlm_model()
+    if not model:
+        log_handler.error(
+            "upstream_failure " + format_fields(service=SERVICE_NAME, error="MissingConfig", variable=VLM_ENV)
+        )
+        raise _upstream_error(f"missing required environment variable {VLM_ENV}", "MissingConfig")
+    client = _build_client()
+    messages = [
+        {"role": "system", "content": system},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": user_text},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ],
+        },
+    ]
+    try:
+        response = await client.chat.completions.create(
+            model=model, messages=messages, max_tokens=_max_tokens(), temperature=TEMPERATURE
+        )
+    except openai.OpenAIError as exc:
+        status = getattr(exc, "status_code", None)
+        _log_failure(logging.ERROR, type(exc).__name__, status, "gave_up", 1, 1, action="vision", model=model)
+        if isinstance(exc, openai.NotFoundError):
+            message = f'The {SERVICE_NAME} model "{model}" was not found. Check {VLM_ENV}.'
+        else:
+            message = _sdk_error_message(exc)
+        raise _upstream_error(message, type(exc).__name__, status, model) from None
+    choice = response.choices[0]
+    return choice.message.content or ""

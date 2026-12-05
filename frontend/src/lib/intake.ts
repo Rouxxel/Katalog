@@ -1,9 +1,10 @@
 import type { CardMode, IntakeRequest } from "../api/types.ts";
 
-export type IntakeTab = "text" | "web" | "youtube" | "document";
+export type IntakeTab = "text" | "web" | "youtube" | "document" | "image";
 
 export const MAX_TEXT_CHARS = 6000;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif"];
 
 export type Validated<T> = { ok: true; value: T } | { ok: false; message: string };
 
@@ -59,6 +60,20 @@ export function validateFile(file: File | null): Validated<File> {
   return { ok: true, value: file };
 }
 
+export function validateImage(file: File | null): Validated<File> {
+  if (!file) return { ok: false, message: "Choose an image to upload." };
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".svg") || file.type === "image/svg+xml") {
+    return { ok: false, message: "SVG images are not supported. Upload a PNG, JPG, WEBP or GIF." };
+  }
+  if (!IMAGE_EXTENSIONS.some((extension) => name.endsWith(extension))) {
+    return { ok: false, message: "Only .png, .jpg, .jpeg, .webp and .gif images are supported." };
+  }
+  if (file.size > MAX_FILE_BYTES) return { ok: false, message: "The image is larger than 10 MB." };
+  if (file.size === 0) return { ok: false, message: "The image is empty." };
+  return { ok: true, value: file };
+}
+
 /** Validates the active tab's input and builds the request for the API. */
 export function buildIntakeRequest(
   tab: IntakeTab,
@@ -93,12 +108,17 @@ export function buildIntakeRequest(
       if (!result.ok) return result;
       return { ok: true, value: { kind: "file", mode, file: result.value } };
     }
+    case "image": {
+      const result = validateImage(input.file);
+      if (!result.ok) return result;
+      return { ok: true, value: { kind: "file", mode, file: result.value } };
+    }
   }
 }
 
 /** True when the active tab has nothing entered yet (submit stays disabled). */
 export function isIntakeEmpty(tab: IntakeTab, input: IntakeInput): boolean {
   if (tab === "text") return input.text.trim().length === 0;
-  if (tab === "document") return input.file === null;
+  if (tab === "document" || tab === "image") return input.file === null;
   return input.url.trim().length === 0;
 }

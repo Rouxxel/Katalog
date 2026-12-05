@@ -13,6 +13,7 @@ from src.resources.errors import ExtractionError, UpstreamError
 from src.resources.extractors import (
     ExtractedSource,
     docx_extractor,
+    image_extractor,
     pdf_extractor,
     text_extractor,
     url_extractor,
@@ -80,6 +81,8 @@ async def _extract(request: ProcessRequest) -> ExtractedSource:
     if source_type in ("pdf", "docx"):
         extractor = pdf_extractor if source_type == "pdf" else docx_extractor
         return await extractor.extract(request.data or b"", request.filename)
+    if source_type == "image":
+        return await image_extractor.extract(request.data or b"", request.filename, request.note)
     raise ExtractionError("This kind of source is not supported")
 
 

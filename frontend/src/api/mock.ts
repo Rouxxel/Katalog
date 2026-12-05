@@ -202,7 +202,9 @@ export function mockGetHealth(): Promise<HealthResponse> {
 }
 
 function fileSourceType(name: string): SourceType {
-  return name.toLowerCase().endsWith(".docx") ? "docx" : "pdf";
+  const lower = name.toLowerCase();
+  if (/\.(png|jpe?g|webp|gif)$/.test(lower)) return "image";
+  return lower.endsWith(".docx") ? "docx" : "pdf";
 }
 
 /** Registers a simulated job and returns its id. */

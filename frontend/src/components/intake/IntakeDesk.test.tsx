@@ -155,6 +155,38 @@ describe("IntakeDesk", () => {
     expect(note.value).toBe("spoken words spoken words");
   });
 
+  it("has an Image tab that accepts image files and shows the note field with its mic", () => {
+    const { container } = render(<IntakeDesk onSubmit={() => {}} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Image" }));
+    const input = container.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    expect(input.accept).toBe(".png,.jpg,.jpeg,.webp,.gif");
+    expect(screen.getByText(/Drop an image here/)).toBeTruthy();
+    expect(screen.getByLabelText(NOTE_LABEL)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "fake mic" })).toBeTruthy();
+  });
+
+  it("submits a chosen image with the note", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<IntakeDesk onSubmit={onSubmit} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Image" }));
+    const input = container.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    const file = new File(["x"], "chart.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText(NOTE_LABEL), { target: { value: "Is this accurate?" } });
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(onSubmit).toHaveBeenCalledWith({ kind: "file", mode: "explain", file, note: "Is this accurate?" });
+  });
+
+  it("rejects an SVG on the Image tab with a message", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<IntakeDesk onSubmit={onSubmit} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Image" }));
+    const input = container.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" })] } });
+    expect(screen.getByRole("alert").textContent).toMatch(/SVG images are not supported/);
+    expect((container.querySelector("button[type=submit]") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("renders the mic slot beside the textarea", () => {
     render(<IntakeDesk onSubmit={() => {}} busy={false} micSlot={<span>mic here</span>} />);
     expect(screen.getByText("mic here")).toBeTruthy();

@@ -6,6 +6,12 @@ interface FileDropProps {
   file: File | null;
   onFile: (file: File | null) => void;
   disabled?: boolean;
+  /** Value for the input's accept attribute. */
+  accept?: string;
+  /** What the drop zone holds, e.g. "document" or "image". */
+  noun?: string;
+  /** Hint line under the prompt. */
+  hint?: string;
 }
 
 function formatSize(bytes: number): string {
@@ -13,7 +19,14 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function FileDrop({ file, onFile, disabled = false }: FileDropProps) {
+export function FileDrop({
+  file,
+  onFile,
+  disabled = false,
+  accept = ".pdf,.docx",
+  noun = "document",
+  hint = ".pdf or .docx, up to 10 MB",
+}: FileDropProps) {
   const inputId = useId();
   const [dragging, setDragging] = useState(false);
 
@@ -47,7 +60,7 @@ export function FileDrop({ file, onFile, disabled = false }: FileDropProps) {
           id={inputId}
           type="file"
           className="file-drop-input"
-          accept=".pdf,.docx"
+          accept={accept}
           disabled={disabled}
           onChange={(event) => {
             onFile(event.target.files?.[0] ?? null);
@@ -59,13 +72,13 @@ export function FileDrop({ file, onFile, disabled = false }: FileDropProps) {
             {file.name} <span className="file-drop-size">{formatSize(file.size)}</span>
           </span>
         ) : (
-          <span>Drop a document here, or click to browse</span>
+          <span>Drop {noun === "image" ? "an" : "a"} {noun} here, or click to browse</span>
         )}
-        <span className="file-drop-note">.pdf or .docx, up to 10 MB</span>
+        <span className="file-drop-note">{hint}</span>
       </label>
       {file && (
         <button type="button" className="intake-link-btn" disabled={disabled} onClick={() => onFile(null)}>
-          Remove document
+          Remove {noun}
         </button>
       )}
     </div>

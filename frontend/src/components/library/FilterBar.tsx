@@ -15,6 +15,7 @@ const CHIPS: { value: SourceType | "all"; label: string }[] = [
   { value: "pdf", label: "PDF" },
   { value: "docx", label: "DOCX" },
   { value: "youtube", label: "YouTube" },
+  { value: "image", label: "IMAGE" },
   { value: "text", label: "Text" },
   { value: "voice", label: "Voice" },
 ];

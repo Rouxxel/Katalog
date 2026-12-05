@@ -13,7 +13,7 @@ Base URL during development: `http://localhost:8000`. Interactive docs are serve
 | GET | `/` | Liveness check | 25/min |
 | GET | `/api/health` | Status, library size, configured services | 60/min |
 | POST | `/api/process` | Start a job from text, a link or a transcript | 10/min |
-| POST | `/api/process-file` | Start a job from a PDF or DOCX upload | 10/min |
+| POST | `/api/process-file` | Start a job from a PDF, DOCX or image upload | 10/min |
 | GET | `/api/jobs/{job_id}/events` | Follow a job as an event stream | 30/min |
 | GET | `/api/library` | List and search cards | 60/min |
 | GET | `/api/library/{card_id}` | One card and related card ids | 60/min |
@@ -98,13 +98,13 @@ curl -X POST http://localhost:8000/api/process \
 
 ## POST /api/process-file
 
-Starts a job from an uploaded document.
+Starts a job from an uploaded document or image.
 
 Request (multipart form):
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `file` | file | `.pdf` or `.docx`, at most 10 MB |
+| `file` | file | `.pdf`, `.docx`, `.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`, at most 10 MB |
 | `mode` | string | `explain` or `verify` |
 | `note` | string, optional | Same as `note` in `POST /api/process`: trimmed, at most 1,000 characters |
 
@@ -113,9 +113,9 @@ Response `202`: `{ "job_id": "..." }`
 | Code | Meaning |
 | --- | --- |
 | 202 | Job created |
-| 400 | Invalid `mode`, the file is empty, or the `note` is longer than 1,000 characters |
+| 400 | Invalid `mode`, the file is empty, the `note` is longer than 1,000 characters, or an image was sent while `NEBIUS_VLM_MODEL` is not set |
 | 413 | The file is larger than 10 MB |
-| 415 | Only PDF and DOCX files are supported (`.doc` is rejected) |
+| 415 | Only PDF, DOCX and image files are supported (`.doc` is rejected). SVG images are rejected with "SVG images are not supported; upload PNG, JPG, WEBP or GIF". An image whose bytes are not PNG, JPEG, WEBP or GIF is rejected too |
 | 422 | The `file` field is missing |
 | 429 | Rate limit |
 | 503 | `NEBIUS_API_KEY` or `TAVILY_API_KEY` is not configured |
@@ -125,6 +125,10 @@ curl -X POST http://localhost:8000/api/process-file \
   -F "mode=explain" \
   -F "file=@paper.pdf"
 ```
+
+### Image input
+
+Images are checked by their leading bytes (PNG, JPEG, WEBP or GIF), and the extension must agree that the file is an image. The image is sent to the vision model named by `NEBIUS_VLM_MODEL` as a base64 data URL. The model's description and transcription of any visible text becomes the source text, and the file name is the source label. The card's `source_type` is `image`. If `note` is given, it is also shown to the vision model as untrusted text so the description can focus on it. Without `NEBIUS_VLM_MODEL` the request fails with `400` before a job is created.
 
 ## GET /api/jobs/{job_id}/events
 
@@ -189,7 +193,7 @@ Query parameters (all optional):
 | Parameter | Values |
 | --- | --- |
 | `mode` | `explain` or `verify` |
-| `source_type` | `text`, `url`, `pdf`, `docx`, `youtube` or `voice` |
+| `source_type` | `text`, `url`, `pdf`, `docx`, `youtube`, `voice` or `image` |
 | `q` | Up to 200 characters, matched against title, summary and tags |
 
 | Code | Meaning |

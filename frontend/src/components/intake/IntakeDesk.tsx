@@ -6,6 +6,7 @@ import {
   buildIntakeRequest,
   isIntakeEmpty,
   validateFile,
+  validateImage,
 } from "../../lib/intake.ts";
 import type { IntakeTab } from "../../lib/intake.ts";
 import { isRecordingSupported } from "../../hooks/useRecorder.ts";
@@ -26,6 +27,7 @@ const TABS: { id: IntakeTab; label: string }[] = [
   { id: "web", label: "Web article" },
   { id: "youtube", label: "YouTube" },
   { id: "document", label: "Document" },
+  { id: "image", label: "Image" },
 ];
 
 const MAX_NOTE_CHARS = 1000;
@@ -42,11 +44,12 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
-  const input = { text, url, file, voice: transcript !== null && text === transcript };
+  const input = { text, url, file: tab === "image" ? imageFile : file, voice: transcript !== null && text === transcript };
   const empty = isIntakeEmpty(tab, input);
   const submitLabel = mode === "explain" ? "Explain" : "Verify";
   const errorId = `${baseId}-error`;
@@ -81,21 +84,23 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
     document.getElementById(`${baseId}-tab-${TABS[next].id}`)?.focus();
   };
 
-  const handleFile = (next: File | null) => {
+  const makeFileHandler = (setter: (file: File | null) => void, validate: typeof validateFile) => (next: File | null) => {
     if (next === null) {
-      setFile(null);
+      setter(null);
       setError(null);
       return;
     }
-    const result = validateFile(next);
+    const result = validate(next);
     if (result.ok) {
-      setFile(next);
+      setter(next);
       setError(null);
     } else {
-      setFile(null);
+      setter(null);
       setError(result.message);
     }
   };
+  const handleFile = makeFileHandler(setFile, validateFile);
+  const handleImage = makeFileHandler(setImageFile, validateImage);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -107,7 +112,7 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
     }
     setError(null);
     const trimmedNote = note.trim();
-    // The Text tab never carries a note; the other three send it only when it has content.
+    // The Text tab never carries a note; the other tabs send it only when it has content.
     onSubmit(tab !== "text" && trimmedNote ? { ...result.value, note: trimmedNote } : result.value);
   };
 
@@ -197,6 +202,17 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
           )}
 
           {tab === "document" && <FileDrop file={file} onFile={handleFile} disabled={busy} />}
+
+          {tab === "image" && (
+            <FileDrop
+              file={imageFile}
+              onFile={handleImage}
+              disabled={busy}
+              accept=".png,.jpg,.jpeg,.webp,.gif"
+              noun="image"
+              hint=".png, .jpg, .webp or .gif, up to 10 MB"
+            />
+          )}
 
           {tab !== "text" && (
             <div className="intake-text-row intake-note-row">

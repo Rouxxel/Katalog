@@ -20,6 +20,8 @@ from pydantic import BaseModel
 #Other files imports
 from src.core_specs.configuration.config_loader import config_loader
 from src.models.card_models import NOTE_MAX_LENGTH, clean_note
+from src.resources.clients import nebius_client
+from src.resources.extractors import image_extractor
 from src.resources.jobs import job_manager
 from src.resources.pipelines import pipeline_runner
 from src.resources.pipelines.pipeline_runner import ProcessRequest
@@ -35,7 +37,8 @@ router = APIRouter(prefix=_process["endpoint_prefix"], tags=[_process["endpoint_
 
 MODES = ("explain", "verify")
 TEXT_SOURCE_TYPES = ("text", "url", "youtube", "voice")
-FILE_SOURCE_TYPES = {".pdf": "pdf", ".docx": "docx"}
+FILE_SOURCE_TYPES = {".pdf": "pdf", ".docx": "docx", **{ext: "image" for ext in image_extractor.IMAGE_EXTENSIONS}}
+SVG_MESSAGE = "SVG images are not supported; upload PNG, JPG, WEBP or GIF"
 REQUIRED_KEYS = ("NEBIUS_API_KEY", "TAVILY_API_KEY")
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
@@ -64,6 +67,16 @@ def _check_note(raw: str | None) -> str:
     if len(note) > NOTE_MAX_LENGTH:
         raise HTTPException(status_code=400, detail=f"note must be at most {NOTE_MAX_LENGTH} characters")
     return note
+
+
+def _check_image(extension: str, data: bytes) -> None:
+    """Images must be PNG, JPG, WEBP or GIF by their bytes as well as by extension, and the vision model must be set."""
+    if extension == ".svg" or image_extractor.looks_like_svg(data):
+        raise HTTPException(status_code=415, detail=SVG_MESSAGE)
+    if image_extractor.detect_image_type(data) is None:
+        raise HTTPException(status_code=415, detail="The file content is not a PNG, JPG, WEBP or GIF image")
+    if not nebius_client.vlm_model():
+        raise HTTPException(status_code=400, detail="Image input needs NEBIUS_VLM_MODEL to be configured")
 
 
 def _check_keys() -> None:
@@ -102,15 +115,21 @@ async def process_file(request: Request, file: UploadFile = File(...), mode: str
     clean = _check_note(note)
     filename = PurePath((file.filename or "").replace("\\", "/")).name
     extension = PurePath(filename).suffix.lower()
+    if extension == ".svg":
+        raise HTTPException(status_code=415, detail=SVG_MESSAGE)
     source_type = FILE_SOURCE_TYPES.get(extension)
     if source_type is None:
-        raise HTTPException(status_code=415, detail="Only PDF and DOCX files are supported")
+        raise HTTPException(
+            status_code=415, detail="Only PDF, DOCX and image (PNG, JPG, WEBP, GIF) files are supported"
+        )
     max_bytes = _settings["max_upload_bytes"]
     data = await file.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise HTTPException(status_code=413, detail="The file is larger than the 10 MB limit")
     if not data:
         raise HTTPException(status_code=400, detail="The file is empty")
+    if source_type == "image":
+        _check_image(extension, data)
     _check_keys()
     return _start_job(ProcessRequest(mode=mode, source_type=source_type, data=data, filename=filename, note=clean))
 

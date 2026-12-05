@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 CardMode = Literal["explain", "verify"]
-SourceType = Literal["text", "url", "pdf", "docx", "youtube", "voice"]
+SourceType = Literal["text", "url", "pdf", "docx", "youtube", "voice", "image"]
 VerdictStatus = Literal["VERIFIED", "MOSTLY_ACCURATE", "DISPUTED", "MISLEADING", "UNVERIFIED"]
 
 NOTE_MAX_LENGTH = 1000

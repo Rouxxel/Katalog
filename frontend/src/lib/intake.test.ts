@@ -5,6 +5,7 @@ import {
   buildIntakeRequest,
   isIntakeEmpty,
   validateFile,
+  validateImage,
   validateUrl,
 } from "./intake.ts";
 
@@ -57,6 +58,39 @@ describe("validation", () => {
   it("accepts pdf and docx up to 10 MB, case-insensitive", () => {
     expect(validateFile(fileOf("a.PDF", MAX_FILE_BYTES)).ok).toBe(true);
     expect(validateFile(fileOf("b.docx")).ok).toBe(true);
+  });
+});
+
+describe("validateImage", () => {
+  it("accepts png, jpg, jpeg, webp and gif in any case", () => {
+    for (const name of ["a.png", "b.JPG", "c.jpeg", "d.webp", "e.GIF"]) {
+      expect(validateImage(fileOf(name)).ok).toBe(true);
+    }
+  });
+
+  it("rejects svg by extension or type with a clear message", () => {
+    const byName = validateImage(fileOf("logo.svg"));
+    expect(byName).toMatchObject({ ok: false });
+    expect(!byName.ok && byName.message).toMatch(/SVG images are not supported/);
+    const byType = new File(["x"], "logo.png", { type: "image/svg+xml" });
+    expect(validateImage(byType).ok).toBe(false);
+  });
+
+  it("rejects other types, empty, oversized and missing files", () => {
+    expect(validateImage(fileOf("a.pdf")).ok).toBe(false);
+    expect(validateImage(fileOf("a.png", 0)).ok).toBe(false);
+    expect(validateImage(fileOf("a.png", MAX_FILE_BYTES + 1)).ok).toBe(false);
+    expect(validateImage(null).ok).toBe(false);
+  });
+
+  it("builds a file request and tracks emptiness on the image tab", () => {
+    const file = fileOf("a.png");
+    expect(buildIntakeRequest("image", "verify", { ...empty, file })).toEqual({
+      ok: true,
+      value: { kind: "file", mode: "verify", file },
+    });
+    expect(isIntakeEmpty("image", empty)).toBe(true);
+    expect(isIntakeEmpty("image", { ...empty, file })).toBe(false);
   });
 });
 
