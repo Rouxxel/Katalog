@@ -27,6 +27,10 @@ afterEach(() => vi.restoreAllMocks());
 const asText = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).join("");
 
 describe("cardPdf", () => {
+  it("maps non-breaking hyphens, narrow spaces and subscripts to plain text", () => {
+    const text = asText(buildCardPdf({ ...card, summary: "fact\u2011checking 12.4\u202FK CO\u2082" }));
+    expect(text).toContain("(fact-checking 12.4 K CO2)");
+  });
   it("puts each list item and bullet on its own line", () => {
     const text = asText(buildCardPdf({ ...card, summary: "1. **Light** first [1]. 2. **Dark** second.\n\n- one\n- two" }));
     expect(text).toContain("(1. Light first [1].)");
