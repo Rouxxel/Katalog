@@ -64,6 +64,18 @@ data: {"card": { ...LibraryCard... }}
 - `done`: the stored card, `{ "card": LibraryCard }`.
 - `error`: `{ "message": string }` with a readable message. The card is not stored.
 
+## Seed data
+
+On startup, if the library has no cards, the server loads the cards in `src/resources/seed/seed_cards.json`. Existing libraries are never changed, and invalid entries are skipped with a warning.
+
+To regenerate the file from the live pipelines (4 cards: two explanations and two fact-checks), set `NEBIUS_API_KEY` and `TAVILY_API_KEY` in `.env` and run from `backend/`:
+
+```bash
+python scripts/generate_seed.py
+```
+
+This calls the live services, so it uses API credits.
+
 ## Quick Start
 
 ```bash
