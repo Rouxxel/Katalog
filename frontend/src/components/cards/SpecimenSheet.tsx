@@ -19,6 +19,29 @@ const HIGHLIGHT_MS = 1500;
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
 
+const SNIPPET_CLAMP_CHARS = 240;
+
+function SourceSnippet({ snippet }: { snippet: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const long = snippet.length > SNIPPET_CLAMP_CHARS;
+  const clamped = long && !expanded;
+  return (
+    <>
+      <p className={`sheet-source-snippet${clamped ? " sheet-source-snippet-clamped" : ""}`}>{snippet}</p>
+      {long && (
+        <button
+          type="button"
+          className="sheet-source-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
+    </>
+  );
+}
+
 export function SpecimenSheet({ card, related, onClose, onOpenRelated }: SpecimenSheetProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -181,7 +204,7 @@ export function SpecimenSheet({ card, related, onClose, onOpenRelated }: Specime
           )}
 
           {card.citations.length > 0 && (
-            <footer className="sheet-sources">
+            <footer key={card.id} className="sheet-sources">
               <h3 className="sheet-subhead">Sources</h3>
               <ul className="sheet-source-list">
                 {card.citations.map((source) => (
@@ -196,7 +219,7 @@ export function SpecimenSheet({ card, related, onClose, onOpenRelated }: Specime
                         {source.title}
                       </a>
                       <div className="sheet-source-domain">{source.domain}</div>
-                      <p className="sheet-source-snippet">{source.snippet}</p>
+                      <SourceSnippet snippet={source.snippet} />
                     </div>
                   </li>
                 ))}
