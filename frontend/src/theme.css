@@ -412,3 +412,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .book-leaf-next, .book-leaf-prev, .book-single-leaf { animation: none !important; }
 }
+
+/* Phones: the kind filter shrinks to the screen instead of forcing a sideways scroll. */
+@media (max-width: 640px) {
+  .kind-filter { min-width: 0; width: 100%; }
+  .kind-filter button { flex: 1; padding: 0.45rem 0.4rem; font-size: 0.6875rem; letter-spacing: 0.04em; }
+}
