@@ -36,25 +36,23 @@ from src.resources.cache.redis_client import close_redis
 
 #Endpoints imports
 from src.api_endpoints.root_endpoint import router as root_router
-from src.api_endpoints.routers.specific_router_group_1.example_router import router as example_router_1
-from src.api_endpoints.routers.specific_router_group_2.example_router import router as example_router_2
 
 """API APP-----------------------------------------------------------"""
 #Lifespan event manager (startup and shutdown)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     port = config_loader["network"]["server_port"]
-    log_handler.info(f"REST API Template server starting on port {port}")
+    log_handler.info(f"Katalog API server starting on port {port}")
     yield
     close_redis()
-    log_handler.info("REST API Template server shutting down")
+    log_handler.info("Katalog API server shutting down")
 
 #Create FastAPI app
 app = FastAPI(
     lifespan=lifespan, 
-    title=os.getenv("API_TITLE", "REST API Template"),
+    title=os.getenv("API_TITLE", "Katalog API"),
     version=os.getenv("API_VERSION", "1.0.0"),
-    description=os.getenv("API_DESCRIPTION", "A template for building REST APIs with FastAPI")
+    description=os.getenv("API_DESCRIPTION", "Katalog backend API")
 )
 
 """VARIOUS-----------------------------------------------------------"""
@@ -68,9 +66,6 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 #Root
 app.include_router(root_router)
 
-#Example router (see src/api_endpoints/routers/specific_router_group/example_router.py)
-app.include_router(example_router_1)
-app.include_router(example_router_2)
 
 """Start server-----------------------------------------------------------"""
 if __name__ == "__main__":

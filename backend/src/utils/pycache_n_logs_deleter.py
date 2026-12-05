@@ -18,7 +18,7 @@ and deletes target folders matching the specified names (e.g., '__pycache__', 'l
 
 - **`FOLDERS_TO_REMOVE` (list of strings)**:
     Specify the names of directories you want recursively deleted from the project.
-    For example, to clean up Python caching files, logs, and build artifacts:
+    E.g. to clean up Python caching files, logs, and build artifacts:
     ```python
     FOLDERS_TO_REMOVE = ["__pycache__", "logs", ".pytest_cache", "build", "dist"]
     ```

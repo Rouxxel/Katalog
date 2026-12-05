@@ -13,7 +13,7 @@ Unlike keys_generator.py (random RSA via OS CSPRNG), the same passphrase + salt 
 KDF parameters always produce the same key pair. Salt and KDF settings are written
 to a small metadata JSON file so keys can be reproduced later.
 
-NOTE: Ed25519 keys are not compatible with en_de_crypt.py in this template, which
+NOTE: Ed25519 keys are not compatible with en_de_crypt.py in this project, which
 expects RSA keys for OAEP encryption.
 """
 

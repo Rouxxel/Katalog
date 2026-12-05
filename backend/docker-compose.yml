@@ -5,7 +5,7 @@ services:
     build: 
       context: .
       dockerfile: DOCKERFILE
-    container_name: rest_api_template
+    container_name: katalog_api
     env_file: .env
     ports:
       - "${SERVER_PORT:-8000}:8000"
@@ -28,7 +28,7 @@ services:
   # Optional cache — enable REDIS_ENABLED=true in .env to use
   redis:
     image: redis:7-alpine
-    container_name: rest_api_redis
+    container_name: katalog_redis
     ports:
       - "6379:6379"
     restart: unless-stopped
@@ -38,7 +38,7 @@ services:
 
   # postgres:
   #   image: postgres:15-alpine
-  #   container_name: rest_api_postgres
+  #   container_name: katalog_postgres
   #   environment:
   #     POSTGRES_DB: ${POSTGRES_DB:-api_db}
   #     POSTGRES_USER: ${POSTGRES_USER:-api_user}

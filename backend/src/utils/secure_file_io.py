@@ -500,7 +500,7 @@ def delete_record(
     return deleted_record
 
 
-#Example usage
+#Usage
 """
 from src.utils import secure_file_io as fio
 

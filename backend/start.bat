@@ -1,7 +1,7 @@
 @echo off
-REM REST API Template - Development Startup Script (Windows)
+REM Katalog API - Development Startup Script (Windows)
 
-echo 🚀 REST API Template - Development Setup
+echo 🚀 Katalog API - Development Setup
 echo ========================================
 
 REM Check if Python is installed
@@ -32,7 +32,7 @@ pip install -r requirements.txt
 
 REM Check if .env.local exists, if not copy from .env
 if not exist ".env.local" (
-    echo ⚙️  Creating .env.local from template...
+    echo ⚙️  Creating .env.local from .env...
     copy .env .env.local
     echo ✅ .env.local created - please update with your configuration
 )

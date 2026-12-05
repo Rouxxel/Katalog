@@ -29,21 +29,6 @@
             "endpoint_prefix": "",
             "endpoint_tag":"root",
             "endpoint_route": "/"
-        },
-        
-        "example_endpoint_1": {
-            "request_limit": 3,
-            "unit_of_time_for_limit": "m",
-            "endpoint_prefix": "/subsection",
-            "endpoint_tag": "tag_name",
-            "endpoint_route": "/endpoint_name"
-        },
-        "example_endpoint_2": {
-            "request_limit": 5,
-            "unit_of_time_for_limit": "m",
-            "endpoint_prefix": "/subsection",
-            "endpoint_tag": "tag_name",
-            "endpoint_route": "/items/{item_id}"
         }
     }
 }
