@@ -45,11 +45,17 @@ def _domain(url: str) -> str:
     return host.removeprefix("www.")
 
 
-async def search(query: str, max_results: int = 5) -> list[dict]:
-    """Search the web and return ``{title, url, domain, snippet}`` items."""
+async def search(query: str, max_results: int = 5, include_domains: list[str] | None = None) -> list[dict]:
+    """Search the web and return ``{title, url, domain, snippet}`` items.
+
+    ``include_domains`` restricts the results to those domains when given.
+    """
     client = _build_client()
+    options: dict = {"query": query, "max_results": max_results}
+    if include_domains:
+        options["include_domains"] = include_domains
     try:
-        response = await client.search(query=query, max_results=max_results)
+        response = await client.search(**options)
     except Exception as exc:
         raise _fail("search", _failure_message("search", exc), type(exc).__name__) from None
 

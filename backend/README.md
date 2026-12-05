@@ -59,6 +59,11 @@ python main.py
 
 Run `docker-compose up --build` from the `backend/` folder.
 
+## Sources that cannot be read directly
+
+- **Article links.** The server never fetches a link itself. Tavily reads the page. When Tavily cannot read it (some sites block automated readers), the extractor searches Tavily for the words in the link's path, limited to the link's own site, and uses the title and excerpt of the matching result. The card label ends in `(excerpt)`. With no matching result the job fails with "This site does not allow automatic reading. Paste the text of the page instead."
+- **YouTube videos.** The transcript is used when the video has one. Without a transcript, the video title and channel from YouTube's oEmbed endpoint become the source text, so the pipeline researches the topic. The card label ends in `(no transcript)`. If the title cannot be read either, the job fails with "No transcript is available for this video."
+
 ## Logging
 
 Log records go to the terminal where the backend runs and to a file in `backend/logs/`. The level comes from `logging.logging_level` in `config_file.json`. Each record is one line of `key=value` fields, so it can be searched with grep:

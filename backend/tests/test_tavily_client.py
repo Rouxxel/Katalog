@@ -140,3 +140,23 @@ async def test_rejected_key_names_the_variable(install, caplog):
     assert FAKE_KEY not in exc_info.value.message
     errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
     assert "error=InvalidAPIKeyError" in errors[0]
+
+
+async def test_search_passes_include_domains_when_given(install):
+    fake = FakeTavily(search_result={"results": []})
+    install(fake)
+
+    await tavily_client.search("eli5 esotericism", include_domains=["reddit.com"])
+
+    assert fake.calls == [
+        ("search", {"query": "eli5 esotericism", "max_results": 5, "include_domains": ["reddit.com"]})
+    ]
+
+
+async def test_search_without_include_domains_sends_no_domain_filter(install):
+    fake = FakeTavily(search_result={"results": []})
+    install(fake)
+
+    await tavily_client.search("kaizen")
+
+    assert "include_domains" not in fake.calls[0][1]
