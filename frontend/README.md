@@ -37,6 +37,17 @@ src/
   index.css, App.css         # Design tokens and global styles
 ```
 
+## Configuration
+
+Settings are read from Vite environment variables. Copy `.env.example` to `.env.local` to change them. Variables are baked in at build time, so rebuild after changing them.
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_BASE_URL` | Address of the backend, for example `https://api.katalog.app`. When set, every API call, the job event stream and every narration audio URL is prefixed with it. When empty, the app calls the same origin, which works with the dev proxy below. The backend must allow the frontend origin through its CORS settings. |
+| `VITE_USE_MOCK_API` | Set to `true` to run without a backend. The app serves four sample cards, accepts submissions and simulates the progress steps over about six seconds before adding a generated card. Library filtering and search work on the sample list. Narration and voice transcription report "Not available in mock mode". No network calls are made. |
+
+For a static demo build, run `VITE_USE_MOCK_API=true npm run build` (on PowerShell, set `$env:VITE_USE_MOCK_API="true"` first).
+
 ## API proxy
 
 The app calls relative URLs such as `/api/library`. In development `vite.config.ts` forwards `/api` and `/static` (narration audio) to the backend on http://localhost:8000, so the browser sees one origin and no CORS setup is needed. To use a different backend address, change the `backend` constant in `vite.config.ts`. The proxy only applies to the dev server. A production build needs a web server that forwards the same two paths to the backend.

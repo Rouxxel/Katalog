@@ -8,6 +8,17 @@ import type {
   NarrateResponse,
   TranscribeResponse,
 } from "./types";
+import { apiUrl, isMockMode } from "./config";
+import {
+  installMockEventSource,
+  mockGetCard,
+  mockGetHealth,
+  mockJobEventsUrl,
+  mockListLibrary,
+  mockNarrateCard,
+  mockStartJob,
+  mockTranscribeAudio,
+} from "./mock";
 
 const BASE = "/api";
 
@@ -39,7 +50,7 @@ async function readDetail(res: Response): Promise<string> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, init);
+    res = await fetch(apiUrl(`${BASE}${path}`), init);
   } catch {
     throw new ApiError("Could not reach the server. Check that the backend is running.", 0);
   }
@@ -51,6 +62,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 /** Submits a source for processing and returns the job id. */
 export async function startJob(req: IntakeRequest): Promise<string> {
+  if (isMockMode()) {
+    installMockEventSource();
+    return mockStartJob(req);
+  }
   let created: JobCreated;
   if (req.kind === "file") {
     const form = new FormData();
@@ -82,29 +97,35 @@ export function libraryQuery(filters: LibraryFilters): string {
 }
 
 export function listLibrary(filters: LibraryFilters): Promise<LibraryCard[]> {
+  if (isMockMode()) return mockListLibrary(filters);
   return request<LibraryCard[]>(`/library${libraryQuery(filters)}`);
 }
 
 export function getCard(id: string): Promise<LibraryCardDetail> {
+  if (isMockMode()) return mockGetCard(id);
   return request<LibraryCardDetail>(`/library/${encodeURIComponent(id)}`);
 }
 
 export function narrateCard(id: string): Promise<NarrateResponse> {
+  if (isMockMode()) return mockNarrateCard();
   return request<NarrateResponse>(`/library/${encodeURIComponent(id)}/narrate`, {
     method: "POST",
   });
 }
 
 export function transcribeAudio(blob: Blob): Promise<TranscribeResponse> {
+  if (isMockMode()) return mockTranscribeAudio();
   const form = new FormData();
   form.append("audio", blob, "recording.webm");
   return request<TranscribeResponse>("/transcribe", { method: "POST", body: form });
 }
 
 export function getHealth(): Promise<HealthResponse> {
+  if (isMockMode()) return mockGetHealth();
   return request<HealthResponse>("/health");
 }
 
 export function jobEventsUrl(jobId: string): string {
-  return `${BASE}/jobs/${encodeURIComponent(jobId)}/events`;
+  if (isMockMode()) return mockJobEventsUrl(jobId);
+  return apiUrl(`${BASE}/jobs/${encodeURIComponent(jobId)}/events`);
 }
