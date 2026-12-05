@@ -70,15 +70,18 @@ def _parse_judgment(judgment: dict) -> tuple[str, list[str], str, VerificationRe
     return title, tags, summary, report
 
 
-async def run(source: ExtractedSource, report_step: Callable[[str], Any] | None = None) -> LibraryCardDraft:
+async def run(
+    source: ExtractedSource, report_step: Callable[[str], Any] | None = None, note: str = ""
+) -> LibraryCardDraft:
     """Fact-check ``source`` and return a verify-mode card draft.
 
     ``report_step`` may be a sync or async callable. It receives ``extracting_claims``,
     ``consulting_archives`` and ``weighing_evidence`` in that order.
+    ``note`` is the user's optional question or context, passed to the prompts as untrusted text.
     Raises ``UpstreamError`` when no checkable claims are found or a service call fails.
     """
     await _report(report_step, "extracting_claims")
-    system, user, schema_name, schema = prompts.build_verify_claims_prompt(source.text)
+    system, user, schema_name, schema = prompts.build_verify_claims_prompt(source.text, note)
     extracted = await nebius_client.chat_json(system, user, schema_name, schema)
     claims = _clean_claims(extracted.get("claims"))
     if not claims:
@@ -96,7 +99,7 @@ async def run(source: ExtractedSource, report_step: Callable[[str], Any] | None 
         citations = _build_citations([*web_results, library_results])
 
     await _report(report_step, "weighing_evidence")
-    system, user, schema_name, schema = prompts.build_verify_judgment_prompt(source.text, claims, citations)
+    system, user, schema_name, schema = prompts.build_verify_judgment_prompt(source.text, claims, citations, note)
     judgment = await nebius_client.chat_json(system, user, schema_name, schema)
     title, tags, summary, report = _parse_judgment(judgment)
     if not citations:

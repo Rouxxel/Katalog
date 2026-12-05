@@ -66,6 +66,7 @@ Request (JSON):
 | `mode` | string | `explain` or `verify` |
 | `source_type` | string | `text`, `url`, `youtube` or `voice` |
 | `content` | string | The text, the link, or the transcript. Must not be empty. Text is cut at 12,000 characters. |
+| `note` | string, optional | A question or context about the source, typed or dictated. Trimmed; empty or whitespace-only counts as absent. At most 1,000 characters. |
 
 Response `202`:
 
@@ -78,10 +79,12 @@ Status codes:
 | Code | Meaning |
 | --- | --- |
 | 202 | Job created |
-| 400 | Invalid `mode`, invalid `source_type`, or empty `content` |
+| 400 | Invalid `mode`, invalid `source_type`, empty `content`, or a `note` longer than 1,000 characters |
 | 422 | The body is not valid JSON of the expected shape |
 | 429 | Rate limit |
 | 503 | `NEBIUS_API_KEY` or `TAVILY_API_KEY` is not configured |
+
+The note is passed to the model as clearly delimited, untrusted text. Explain uses it to focus the explanation on the question or context. Verify uses it as context or a specific question to address. It never changes the instructions. Without a note, requests behave as before.
 
 All input checks run before the job is created. Problems with the source itself (an unreadable link, a video without captions) are reported later as an `error` event.
 
@@ -103,13 +106,14 @@ Request (multipart form):
 | --- | --- | --- |
 | `file` | file | `.pdf` or `.docx`, at most 10 MB |
 | `mode` | string | `explain` or `verify` |
+| `note` | string, optional | Same as `note` in `POST /api/process`: trimmed, at most 1,000 characters |
 
 Response `202`: `{ "job_id": "..." }`
 
 | Code | Meaning |
 | --- | --- |
 | 202 | Job created |
-| 400 | Invalid `mode`, or the file is empty |
+| 400 | Invalid `mode`, the file is empty, or the `note` is longer than 1,000 characters |
 | 413 | The file is larger than 10 MB |
 | 415 | Only PDF and DOCX files are supported (`.doc` is rejected) |
 | 422 | The `file` field is missing |

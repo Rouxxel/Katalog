@@ -95,13 +95,14 @@ def _capitalize_first(text: str) -> str:
     return stripped[:1].upper() + stripped[1:]
 
 
-async def run(source: ExtractedSource, report_step: ReportStep) -> LibraryCardDraft:
+async def run(source: ExtractedSource, report_step: ReportStep, note: str = "") -> LibraryCardDraft:
     """Build an explain-mode card draft for ``source``.
 
     Reports ``consulting_archives`` after the topic is extracted and ``drafting_specimen`` just
-    before the synthesis call. Raises ``UpstreamError`` when search finds nothing or a service fails.
+    before the synthesis call. ``note`` is the user's optional question or context, passed to both prompts
+    as untrusted text. Raises ``UpstreamError`` when search finds nothing or a service fails.
     """
-    system, user, name, schema = prompts.build_explain_topic_prompt(source.text)
+    system, user, name, schema = prompts.build_explain_topic_prompt(source.text, note)
     topic_data = await nebius_client.chat_json(system, user, name, schema)
     topic = str(topic_data.get("topic", "")).strip()
     queries = _clean_queries(topic_data.get("search_queries"), topic)
@@ -120,7 +121,7 @@ async def run(source: ExtractedSource, report_step: ReportStep) -> LibraryCardDr
 
     await _report(report_step, "drafting_specimen")
 
-    system, user, name, schema = prompts.build_explain_synthesis_prompt(source.text, topic, citations)
+    system, user, name, schema = prompts.build_explain_synthesis_prompt(source.text, topic, citations, note)
     draft = await nebius_client.chat_json(system, user, name, schema)
 
     valid_ids = {citation.id for citation in citations}

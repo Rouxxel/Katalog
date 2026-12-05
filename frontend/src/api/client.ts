@@ -71,6 +71,7 @@ export async function startJob(req: IntakeRequest): Promise<string> {
     const form = new FormData();
     form.append("file", req.file);
     form.append("mode", req.mode);
+    if (req.note) form.append("note", req.note);
     created = await request<JobCreated>("/process-file", { method: "POST", body: form });
   } else {
     created = await request<JobCreated>("/process", {
@@ -80,6 +81,7 @@ export async function startJob(req: IntakeRequest): Promise<string> {
         mode: req.mode,
         source_type: req.source_type,
         content: req.content,
+        ...(req.note ? { note: req.note } : {}),
       }),
     });
   }

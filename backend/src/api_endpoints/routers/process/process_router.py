@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 #Other files imports
 from src.core_specs.configuration.config_loader import config_loader
+from src.models.card_models import NOTE_MAX_LENGTH, clean_note
 from src.resources.jobs import job_manager
 from src.resources.pipelines import pipeline_runner
 from src.resources.pipelines.pipeline_runner import ProcessRequest
@@ -46,6 +47,7 @@ class ProcessBody(BaseModel):
     mode: str = ""
     source_type: str = ""
     content: str = ""
+    note: str | None = None
 
 
 def _limit(cfg: dict) -> str:
@@ -55,6 +57,13 @@ def _limit(cfg: dict) -> str:
 def _check_mode(mode: str) -> None:
     if mode not in MODES:
         raise HTTPException(status_code=400, detail="mode must be 'explain' or 'verify'")
+
+
+def _check_note(raw: str | None) -> str:
+    note = clean_note(raw) or ""
+    if len(note) > NOTE_MAX_LENGTH:
+        raise HTTPException(status_code=400, detail=f"note must be at most {NOTE_MAX_LENGTH} characters")
+    return note
 
 
 def _check_keys() -> None:
@@ -80,14 +89,17 @@ async def process(request: Request, body: ProcessBody):
         raise HTTPException(status_code=400, detail="source_type must be text, url, youtube or voice")
     if not body.content.strip():
         raise HTTPException(status_code=400, detail="content must not be empty")
+    note = _check_note(body.note)
     _check_keys()
-    return _start_job(ProcessRequest(mode=body.mode, source_type=body.source_type, content=body.content))
+    return _start_job(ProcessRequest(mode=body.mode, source_type=body.source_type, content=body.content, note=note))
 
 
 @router.post(_process_file["endpoint_route"], status_code=202)
 @SlowLimiter.limit(_limit(_process_file))
-async def process_file(request: Request, file: UploadFile = File(...), mode: str = Form("")):
+async def process_file(request: Request, file: UploadFile = File(...), mode: str = Form(""), note: str = Form("")
+):
     _check_mode(mode)
+    clean = _check_note(note)
     filename = PurePath((file.filename or "").replace("\\", "/")).name
     extension = PurePath(filename).suffix.lower()
     source_type = FILE_SOURCE_TYPES.get(extension)
@@ -100,7 +112,7 @@ async def process_file(request: Request, file: UploadFile = File(...), mode: str
     if not data:
         raise HTTPException(status_code=400, detail="The file is empty")
     _check_keys()
-    return _start_job(ProcessRequest(mode=mode, source_type=source_type, data=data, filename=filename))
+    return _start_job(ProcessRequest(mode=mode, source_type=source_type, data=data, filename=filename, note=clean))
 
 
 @router.get(_events["endpoint_route"])

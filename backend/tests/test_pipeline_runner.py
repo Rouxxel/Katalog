@@ -275,3 +275,16 @@ async def test_model_not_found_gives_hint_in_event_and_log(fake_pipelines, monke
     assert "status=404" in line and "model=wrong/model-name" in line
     assert "step=drafting_specimen" in line
     assert "dummy-key-value" not in caplog.text
+
+
+async def test_note_is_passed_to_the_pipeline_only_when_present(monkeypatch):
+    calls: list[dict] = []
+
+    async def explain(source, report_step, **kwargs):
+        calls.append(kwargs)
+        return draft_for("explain", source)
+
+    monkeypatch.setattr(explain_pipeline, "run", explain)
+    await run_job(ProcessRequest(mode="explain", source_type="text", content="x", note="Why?"))
+    await run_job(ProcessRequest(mode="explain", source_type="text", content="x"))
+    assert calls == [{"note": "Why?"}, {}]

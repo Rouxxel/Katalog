@@ -223,3 +223,16 @@ async def test_library_sources_never_stand_in_for_missing_web_sources(monkeypatc
 
     assert draft.citations == []
     assert draft.verification_report.claims[0].verdict == "UNVERIFIED"
+
+
+async def test_note_reaches_both_verify_prompts(monkeypatch):
+    fakes = Fakes(monkeypatch, ["claim 0"], _judgment([_claim("claim 0", "VERIFIED", [1])]), lambda q: [_result(1)])
+    await verify_pipeline.run(SOURCE, lambda step: None, note="Is the date right?")
+    assert len(fakes.chat_calls) == 2
+    assert all("<note>\nIs the date right?\n</note>" in user for _, user in fakes.chat_calls)
+
+
+async def test_no_note_leaves_verify_prompts_without_a_note_block(monkeypatch):
+    fakes = Fakes(monkeypatch, ["claim 0"], _judgment([_claim("claim 0", "VERIFIED", [1])]), lambda q: [_result(1)])
+    await verify_pipeline.run(SOURCE, lambda step: None)
+    assert all("<note>" not in user for _, user in fakes.chat_calls)

@@ -39,6 +39,30 @@ describe("startJob", () => {
     });
   });
 
+  it("includes the note in the JSON body when given and omits it otherwise", async () => {
+    const fetchMock = mockFetch({ job_id: "j3" }, 202);
+    await startJob({ kind: "json", mode: "verify", source_type: "url", content: "https://a.org/x", note: "Is it true?" });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      mode: "verify",
+      source_type: "url",
+      content: "https://a.org/x",
+      note: "Is it true?",
+    });
+  });
+
+  it("sends the note as a form field for a file and leaves it out when absent", async () => {
+    const file = new File(["x"], "paper.pdf");
+    let fetchMock = mockFetch({ job_id: "j4" }, 202);
+    await startJob({ kind: "file", mode: "explain", file, note: "Chapter 2" });
+    const withNote = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
+    fetchMock = mockFetch({ job_id: "j5" }, 202);
+    await startJob({ kind: "file", mode: "explain", file });
+    const without = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
+    expect(withNote.get("note")).toBe("Chapter 2");
+    expect(without.has("note")).toBe(false);
+  });
+
   it("posts FormData for a file", async () => {
     const fetchMock = mockFetch({ job_id: "j2" }, 202);
     const file = new File(["x"], "paper.pdf", { type: "application/pdf" });
