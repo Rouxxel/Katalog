@@ -121,6 +121,7 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `NEBIUS_API_KEY` | Nebius Token Factory API key (LLM) | empty | Yes, for processing |
 | `NEBIUS_BASE_URL` | Nebius OpenAI-compatible endpoint | `https://api.tokenfactory.nebius.com/v1/` | No |
 | `NEBIUS_MODEL` | Model used to generate cards | `Qwen/Qwen3-30B-A3B-Instruct-2507` | No |
+| `NEBIUS_MAX_TOKENS` | Output token limit per model answer (doubled once if an answer is cut off) | `4096` | No |
 | `TAVILY_API_KEY` | Tavily API key (web search and URL extraction) | empty | Yes, for verify mode and URL input |
 | `ELEVENLABS_API_KEY` | ElevenLabs API key (transcription and narration) | empty | Yes, for voice and narration |
 | `ELEVENLABS_VOICE_ID` | ElevenLabs voice used for narration | `JBFqnCBsd6RMkjVDRZzb` | Yes, for narration |
