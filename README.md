@@ -8,7 +8,7 @@ Katalog turns what you read, watch and wonder about into a library of specimen c
 
 The library starts with 4 sample specimens (two explanations and two fact-checks), so every screen below can be explored right after the first start.
 
-![The library: a grid of four sample specimen cards with call numbers, tags, verdict stamps and a "Listen to Archivist" pill](documentation/screenshots/01-library.png)
+![The catalogue: four sample cards shelved as book spines, with one pulled out to show its specimen-card cover](documentation/screenshots/01-library.png)
 
 *The library: sample specimen cards with call numbers, tags, verdict stamps and a narration pill.*
 
@@ -24,15 +24,15 @@ The library starts with 4 sample specimens (two explanations and two fact-checks
 
 *Live progress while a Verify job runs: two steps done, the third in progress.*
 
-![An open Explain specimen sheet with a mental model, a deep dive and numbered citation badges](documentation/screenshots/05-explain-sheet.png)
+![An Explain card opened as a page-turning book, with its explanation sections and numbered citation badges](documentation/screenshots/05-explain-sheet.png)
 
 *An Explain specimen sheet with a mental model, a deep dive and numbered citations.*
 
-![An open Verify specimen sheet with an overall verdict stamp and a claim audit with citation badges](documentation/screenshots/06-verify-sheet.png)
+![A Verify card opened as a book: the overall verdict on the left page and the claim audit with citation badges on the right](documentation/screenshots/06-verify-sheet.png)
 
 *A Verify specimen sheet with the overall verdict stamp and a claim audit.*
 
-![The microphone button in the intake desk and the narration pills on the cards below it](documentation/screenshots/07-audio-and-mic.png)
+![The intake desk with the microphone button for dictation](documentation/screenshots/07-audio-and-mic.png)
 
 *The microphone button for voice input and the narration pill on each card.*
 

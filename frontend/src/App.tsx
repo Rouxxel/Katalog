@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCard, getHealth } from "./api/client.ts";
 import type { CardMode, IntakeRequest, LibraryCard, LibraryFilters } from "./api/types.ts";
-import { SpecimenSheet } from "./components/cards/SpecimenSheet.tsx";
+import { BookViewer } from "./components/book/BookViewer.tsx";
+import { Bookshelf } from "./components/book/Bookshelf.tsx";
+import { KindFilter } from "./components/book/KindFilter.tsx";
 import { IntakeDesk } from "./components/intake/IntakeDesk.tsx";
 import { Header } from "./components/layout/Header.tsx";
 import PaperGrain from "./components/layout/PaperGrain.tsx";
-import { CardGrid } from "./components/library/CardGrid.tsx";
 import { FilterBar } from "./components/library/FilterBar.tsx";
 import { IndexingProgress } from "./components/progress/IndexingProgress.tsx";
 import { useJob } from "./hooks/useJob.ts";
 import { useLibrary } from "./hooks/useLibrary.ts";
 import { resolveRelated } from "./lib/related.ts";
 import "./App.css";
+import "./theme.css";
 
 export default function App() {
   const [headerMode, setHeaderMode] = useState<CardMode | "all">("all");
@@ -103,6 +105,22 @@ export default function App() {
     <>
       <PaperGrain />
       <Header count={total ?? 0} activeMode={headerMode} onModeChange={setHeaderMode} />
+      {/* UI-only: decorative reading-room banner. No data or handlers here. */}
+      <div className="kt-hero" aria-hidden="false">
+        <img className="kt-hero-img" src="/images/long_room_library.jpg" alt="" />
+        <div className="kt-hero-veil" />
+        <div className="kt-hero-copy">
+          <img className="kt-hero-seal" src="/images/katalog_logo.png" alt="Katalog seal: Archivum // Veritas" width={112} height={112} />
+          <p className="kt-hero-kicker">Archivum &nbsp;//&nbsp; Veritas</p>
+          <p className="kt-hero-title">
+            A sunlit reading room for <em>every</em> claim.
+          </p>
+          <p className="kt-hero-sub">
+            Bring a passage, an article, a video or a document. Our archivists explain it or fact-check it, and file it in the catalogue.
+          </p>
+        </div>
+      </div>
+      <div className="kt-glass-band" aria-hidden="true" />
       <main className="app-main">
         <section className="app-intake" aria-label="Add a specimen">
           <IntakeDesk onSubmit={handleSubmit} busy={jobStatus === "running"} />
@@ -120,16 +138,25 @@ export default function App() {
         )}
 
         <section className="app-library" aria-label="Catalog">
+          <div className="kt-section-head" aria-hidden="true">
+            <span className="kt-section-numeral">II</span>
+            <span className="kt-section-title">The Card Catalogue</span>
+            <span className="kt-section-fleuron">❦</span>
+          </div>
+          <KindFilter mode={headerMode} onChange={setHeaderMode} />
           <FilterBar filters={filters} onChange={(next) => setBarFilters({ source: next.source, q: next.q })} />
           {library.error && (
             <p className="app-library-error" role="alert">
               {library.error}
             </p>
           )}
-          <CardGrid cards={library.cards} onOpen={openCard} newId={newId} />
+          <Bookshelf cards={library.cards} onOpen={openCard} newId={newId} filterKey={`${headerMode}|${barFilters.source}|${barFilters.q}`} />
         </section>
       </main>
-      <SpecimenSheet card={selected} related={related && selected && related.forId === selected.id ? related.cards : []} onClose={closeSheet} onOpenRelated={openCard} />
+      <footer className="kt-colophon" aria-hidden="true">
+        <span>❦</span> Katalog &middot; Archivum // Veritas &middot; Est. MMXXVI <span>❦</span>
+      </footer>
+      <BookViewer card={selected} related={related && selected && related.forId === selected.id ? related.cards : []} onClose={closeSheet} onOpenRelated={openCard} />
     </>
   );
 }

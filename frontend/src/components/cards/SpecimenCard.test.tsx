@@ -66,4 +66,10 @@ describe("SpecimenCard", () => {
     rerender(<SpecimenCard card={base} onOpen={() => {}} />);
     expect(container.querySelector(".card-enter")).toBeNull();
   });
+
+  it("drops the listen button and its empty footer when showAudio is false", () => {
+    const { container } = render(<SpecimenCard card={base} onOpen={() => {}} showAudio={false} />);
+    expect(screen.queryByRole("button", { name: "Listen to Archivist" })).toBeNull();
+    expect(container.querySelector(".specimen-footer")).toBeNull();
+  });
 });

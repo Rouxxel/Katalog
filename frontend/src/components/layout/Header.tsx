@@ -20,7 +20,13 @@ export function Header({ count, activeMode, onModeChange }: HeaderProps) {
   return (
     <header className="katalog-header">
       <div className="katalog-header-inner">
-        <h1 className="katalog-wordmark">KATALOG</h1>
+        <div className="katalog-brand">
+          <img className="katalog-logo" src="/images/katalog_logo.png" alt="" width={44} height={44} />
+          <div>
+            <h1 className="katalog-wordmark">KATALOG</h1>
+            <p className="katalog-motto">Archivum // Veritas</p>
+          </div>
+        </div>
         <p className="katalog-counter">{`${count} ${noun} INDEXED`}</p>
         <nav className="katalog-tabs" aria-label="Filter specimens">
           {TABS.map((tab) => (
