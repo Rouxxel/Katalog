@@ -15,11 +15,12 @@ does not perform any other operation.
 #Third-party imports
 from fastapi import APIRouter, Request
 
+from src.core_specs.configuration.config_loader import config_loader
+from src.resources.cache.redis_client import get_redis_status
+
 #Other files imports
 from src.utils.custom_logger import log_handler
 from src.utils.limiter import limiter as SlowLimiter
-from src.core_specs.configuration.config_loader import config_loader
-from src.resources.cache.redis_client import get_redis_status
 
 """API ROUTER-----------------------------------------------------------"""
 # Get API router

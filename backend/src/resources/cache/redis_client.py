@@ -15,9 +15,13 @@ import os
 
 #Third-party imports
 import redis
+from dotenv import load_dotenv
 
 #Other files imports
 from src.utils.custom_logger import log_handler
+
+#Settings below are read at import time, so load .env first
+load_dotenv()
 
 
 def _parse_bool(value: str | None, default: bool = False) -> bool:

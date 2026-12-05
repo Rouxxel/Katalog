@@ -37,8 +37,8 @@ and deletes target folders matching the specified names (e.g., '__pycache__', 'l
 """
 
 import os
-import sys
 import shutil
+import sys
 
 # FORCE USER TO SET THE ROOT FOLDER NAME (e.g. "drone_battery_performance_prediction")
 ROOT_FOLDER = ""
@@ -63,7 +63,10 @@ def find_project_root_by_name(start_path: str, target_name: str) -> str:
             break
         current = parent
         
-    print(f"Error: Could not find any parent directory named '{target_name}' starting from '{os.path.abspath(start_path)}'.")
+    print(
+        f"Error: Could not find any parent directory named '{target_name}' "
+        f"starting from '{os.path.abspath(start_path)}'."
+    )
     sys.exit(1)
 
 def remove_folders(root_dir: str, folders_to_remove: list = ["__pycache__", "logs"]):
@@ -89,7 +92,10 @@ def remove_folders(root_dir: str, folders_to_remove: list = ["__pycache__", "log
 
 if __name__ == "__main__":
     if not ROOT_FOLDER:
-        print("Error: ROOT_FOLDER is not set! Please open this script and specify your project's root folder name in the 'ROOT_FOLDER' variable.")
+        print(
+            "Error: ROOT_FOLDER is not set! Please open this script and specify "
+            "your project's root folder name in the 'ROOT_FOLDER' variable."
+        )
         sys.exit(1)
         
     # Find the actual root directory by climbing up from the script's location
