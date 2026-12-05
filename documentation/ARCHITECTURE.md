@@ -128,7 +128,7 @@ classDiagram
     FactClaimResult ..> SourceCitation : cites by id
 ```
 
-`mode` is `explain` or `verify`. `source_type` is one of `text`, `url`, `pdf`, `docx`, `youtube` or `voice`. Verdicts are `VERIFIED`, `MOSTLY_ACCURATE`, `DISPUTED`, `MISLEADING` or `UNVERIFIED`. An Explain card has `explanation_sections` and no report. A Verify card has a `verification_report` and no sections. Each card is stored as one JSON document in a `cards` table, with tags in a separate `card_tags` table for search and related cards.
+`mode` is `explain` or `verify`. `source_type` is one of `text`, `url`, `pdf`, `docx`, `youtube`, `voice` or `image`. Verdicts are `VERIFIED`, `MOSTLY_ACCURATE`, `DISPUTED`, `MISLEADING` or `UNVERIFIED`. An Explain card has `explanation_sections` and no report. A Verify card has a `verification_report` and no sections. Each card is stored as one JSON document in a `cards` table, with tags in a separate `card_tags` table for search and related cards.
 
 ## 5. Backend module layout
 
@@ -141,7 +141,7 @@ flowchart TD
     R --> RA["audio: transcribe and narrate"]
     RP --> JM["resources/jobs: job manager"]
     RP --> PR["resources/pipelines: runner, explain, verify, prompts, verdict guard"]
-    PR --> EX["resources/extractors: text, url, youtube, pdf, docx"]
+    PR --> EX["resources/extractors: text, url, youtube, pdf, docx, image"]
     PR --> CL["resources/clients: nebius, tavily, elevenlabs"]
     PR --> DBR["resources/db: card repository"]
     RL --> DBR
@@ -165,3 +165,7 @@ Each router reads its path, tag and rate limit from `core_specs/configuration/co
 - **Optional Redis.** Redis is off by default (`REDIS_ENABLED=false`). When it is off, the cache helpers return empty results, so the app runs with SQLite and memory only.
 - **Cached narration.** Audio is written to `backend/static/audio/<card_id>.mp3` the first time it is requested and reused afterwards, which saves speech credits.
 - **Bounded input and jobs.** Source text is cut at 12,000 characters, uploads and recordings are limited to 10 MB, and every endpoint has a per-minute rate limit.
+
+### Image input
+
+`POST /api/process-file` also accepts PNG, JPEG, WEBP and GIF images. The router checks the file's magic bytes and rejects SVG with `415`. It returns `400` when `NEBIUS_VLM_MODEL` is unset, before any job exists. `image_extractor` sends the image to the Nebius vision model (`nebius_client.describe_image`, the same OpenAI-compatible client) as a base64 data URL in a multimodal message. The system prompt asks for a faithful description plus a verbatim transcription of visible text, and treats text in the image as untrusted content. The answer becomes the `ExtractedSource` text with the file name as its label, and the Explain or Verify pipeline continues as for any other source. The optional note is also passed to the vision model, delimited as untrusted text.

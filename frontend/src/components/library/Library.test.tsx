@@ -78,4 +78,11 @@ describe("FilterBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "YouTube" }));
     expect(onChange).toHaveBeenCalledWith({ mode: "verify", source: "youtube", q: "" });
   });
+
+  it("has an IMAGE pill that filters by the image source", () => {
+    const onChange = vi.fn();
+    render(<FilterBar filters={filters} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "IMAGE" }));
+    expect(onChange).toHaveBeenCalledWith({ mode: "verify", source: "image", q: "" });
+  });
 });

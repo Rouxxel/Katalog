@@ -31,7 +31,7 @@
         "max_upload_bytes": 10485760,
         "max_audio_bytes": 10485760,
         "job_expiry_minutes": 15,
-        "allowed_upload_extensions": [".pdf", ".docx"],
+        "allowed_upload_extensions": [".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp", ".gif"],
         "allowed_audio_extensions": [".webm", ".mp3", ".wav"]
     },
 

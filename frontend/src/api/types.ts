@@ -1,7 +1,7 @@
 // Mirrors the backend contract (snake_case on the wire). Keep in sync with backend/src/models/card_models.py.
 
 export type CardMode = "explain" | "verify";
-export type SourceType = "text" | "url" | "pdf" | "docx" | "youtube" | "voice";
+export type SourceType = "text" | "url" | "pdf" | "docx" | "youtube" | "voice" | "image";
 export type VerdictStatus =
   | "VERIFIED"
   | "MOSTLY_ACCURATE"
