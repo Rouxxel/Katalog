@@ -1,0 +1,160 @@
+import pytest
+
+from src.resources.clients import nebius_client, tavily_client
+from src.resources.errors import UpstreamError
+from src.resources.extractors import ExtractedSource
+from src.resources.pipelines import verify_pipeline
+
+SOURCE = ExtractedSource(text="Some text with claims.", label="notes.txt", source_type="text")
+
+
+def _result(n: int) -> dict:
+    return {
+        "title": f"Title {n}",
+        "url": f"https://site{n}.org/page",
+        "domain": f"site{n}.org",
+        "snippet": f"Snippet {n}",
+    }
+
+
+def _judgment(claims: list[dict], overall: str = "VERIFIED") -> dict:
+    return {
+        "title": "Card title",
+        "tags": ["alpha", "beta"],
+        "summary": "A summary.",
+        "verification_report": {
+            "overall_verdict": overall,
+            "confidence_note": "Fairly sure.",
+            "claims": claims,
+            "missing_context": "Nothing major.",
+        },
+    }
+
+
+def _claim(text: str, verdict: str, ids: list[int]) -> dict:
+    return {"claim": text, "verdict": verdict, "explanation": "because", "citation_ids": ids}
+
+
+class Fakes:
+    def __init__(self, monkeypatch, claims, judgment, search):
+        self.chat_calls: list[tuple] = []
+        self.search_calls: list[tuple] = []
+        self._claims = claims
+        self._judgment = judgment
+        self._search = search
+        monkeypatch.setattr(nebius_client, "chat_json", self.chat_json)
+        monkeypatch.setattr(tavily_client, "search", self.search)
+
+    async def chat_json(self, system, user, schema_name, schema):
+        self.chat_calls.append((schema_name, user))
+        if schema_name == "verify_claims":
+            return {"claims": self._claims}
+        return self._judgment
+
+    async def search(self, query, max_results=5):
+        self.search_calls.append((query, max_results))
+        return self._search(query)
+
+
+async def test_claims_are_capped_at_five(monkeypatch):
+    claims = [f"claim {i}" for i in range(6)]
+    fakes = Fakes(monkeypatch, claims, _judgment([_claim("claim 0", "VERIFIED", [1])]), lambda q: [_result(1)])
+    await verify_pipeline.run(SOURCE, lambda step: None)
+    assert [q for q, _ in fakes.search_calls] == claims[:5]
+    assert all(max_results == 5 for _, max_results in fakes.search_calls)
+    judgment_prompt = fakes.chat_calls[-1][1]
+    assert "5. claim 4" in judgment_prompt
+    assert "claim 5" not in judgment_prompt
+
+
+async def test_cited_ids_that_exist_are_kept(monkeypatch):
+    judgment = _judgment([_claim("c1", "VERIFIED", [1, 2]), _claim("c2", "DISPUTED", [2])], overall="DISPUTED")
+    Fakes(monkeypatch, ["c1", "c2"], judgment, lambda q: [_result(1), _result(2)])
+    draft = await verify_pipeline.run(SOURCE, lambda step: None)
+    report = draft.verification_report
+    assert [c.citation_ids for c in report.claims] == [[1, 2], [2]]
+    assert [c.verdict for c in report.claims] == ["VERIFIED", "DISPUTED"]
+    assert report.overall_verdict == "DISPUTED"
+    assert [c.id for c in draft.citations] == [1, 2]
+
+
+async def test_nonexistent_citation_id_makes_claim_unverified(monkeypatch):
+    judgment = _judgment([_claim("c1", "VERIFIED", [9])])
+    Fakes(monkeypatch, ["c1"], judgment, lambda q: [_result(1)])
+    draft = await verify_pipeline.run(SOURCE, lambda step: None)
+    claim = draft.verification_report.claims[0]
+    assert claim.verdict == "UNVERIFIED"
+    assert claim.citation_ids == []
+    assert draft.verification_report.overall_verdict == "UNVERIFIED"
+
+
+async def test_zero_search_results_gives_unverified_card(monkeypatch):
+    # Even if the model claims otherwise, no evidence means UNVERIFIED with no citations.
+    judgment = _judgment([_claim("c1", "VERIFIED", [1])], overall="VERIFIED")
+    Fakes(monkeypatch, ["c1", "c2"], judgment, lambda q: [])
+    draft = await verify_pipeline.run(SOURCE, lambda step: None)
+    report = draft.verification_report
+    assert draft.citations == []
+    assert report.overall_verdict == "UNVERIFIED"
+    assert [c.claim for c in report.claims] == ["c1", "c2"]
+    assert all(c.verdict == "UNVERIFIED" and c.citation_ids == [] for c in report.claims)
+
+
+async def test_urls_are_deduplicated_and_numbered_from_one(monkeypatch):
+    shared = _result(1)
+    results = {"c1": [shared, _result(2)], "c2": [dict(shared), _result(3)]}
+    fakes = Fakes(monkeypatch, ["c1", "c2"], _judgment([_claim("c1", "VERIFIED", [3])]), lambda q: results[q])
+    draft = await verify_pipeline.run(SOURCE, lambda step: None)
+    assert [(c.id, c.url) for c in draft.citations] == [
+        (1, "https://site1.org/page"),
+        (2, "https://site2.org/page"),
+        (3, "https://site3.org/page"),
+    ]
+    prompt = fakes.chat_calls[-1][1]
+    assert prompt.index("[3] Title 3") > prompt.index("[2] Title 2") > prompt.index("[1] Title 1")
+
+
+async def test_draft_is_verify_mode_with_report(monkeypatch):
+    Fakes(monkeypatch, ["c1"], _judgment([_claim("c1", "VERIFIED", [1])]), lambda q: [_result(1)])
+    draft = await verify_pipeline.run(SOURCE, lambda step: None)
+    assert draft.mode == "verify"
+    assert draft.verification_report is not None
+    assert draft.explanation_sections is None
+    assert draft.source_type == "text"
+    assert draft.source_label == "notes.txt"
+    assert draft.title == "Card title"
+    assert draft.tags == ["alpha", "beta"]
+
+
+async def test_steps_reported_in_order_with_sync_callback(monkeypatch):
+    Fakes(monkeypatch, ["c1"], _judgment([_claim("c1", "VERIFIED", [1])]), lambda q: [_result(1)])
+    steps: list[str] = []
+    await verify_pipeline.run(SOURCE, steps.append)
+    assert steps == ["extracting_claims", "consulting_archives", "weighing_evidence"]
+
+
+async def test_steps_reported_in_order_with_async_callback(monkeypatch):
+    Fakes(monkeypatch, ["c1"], _judgment([_claim("c1", "VERIFIED", [1])]), lambda q: [_result(1)])
+    steps: list[str] = []
+
+    async def report_step(step: str) -> None:
+        steps.append(step)
+
+    await verify_pipeline.run(SOURCE, report_step)
+    assert steps == ["extracting_claims", "consulting_archives", "weighing_evidence"]
+
+
+async def test_no_claims_raises_upstream_error(monkeypatch):
+    Fakes(monkeypatch, [], _judgment([]), lambda q: [])
+    steps: list[str] = []
+    with pytest.raises(UpstreamError) as exc_info:
+        await verify_pipeline.run(SOURCE, steps.append)
+    assert exc_info.value.service == "nebius"
+    assert exc_info.value.message == "No checkable claims found"
+    assert steps == ["extracting_claims"]
+
+
+async def test_invalid_judgment_raises_upstream_error(monkeypatch):
+    Fakes(monkeypatch, ["c1"], {"title": "t", "tags": [], "summary": "s"}, lambda q: [_result(1)])
+    with pytest.raises(UpstreamError):
+        await verify_pipeline.run(SOURCE, lambda step: None)
