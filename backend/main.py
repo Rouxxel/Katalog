@@ -17,15 +17,12 @@ from contextlib import asynccontextmanager
 
 #Third-party imports
 import uvicorn
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from slowapi.errors import RateLimitExceeded
-from dotenv import load_dotenv
-load_dotenv()
 
 #Other files imports
-from src.utils.request_limiter import rate_limit_handler
-from src.utils.custom_logger import log_handler
-from src.utils.limiter import limiter
+from src.api_endpoints.root_endpoint import router as root_router
 
 #Json files
 from src.core_specs.configuration.config_loader import config_loader
@@ -33,9 +30,12 @@ from src.core_specs.data.data_loader import data_loader
 
 #Resources imports
 from src.resources.cache.redis_client import close_redis
+from src.utils.custom_logger import log_handler
+from src.utils.limiter import limiter
+from src.utils.request_limiter import rate_limit_handler
 
-#Endpoints imports
-from src.api_endpoints.root_endpoint import router as root_router
+#Load .env (resource modules also load it when imported)
+load_dotenv()
 
 """API APP-----------------------------------------------------------"""
 #Lifespan event manager (startup and shutdown)

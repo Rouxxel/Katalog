@@ -11,19 +11,21 @@ This utility provides methods to encrypt and decrypt strings
 """
 
 #Native imports
-import os
 import json
-from base64 import b64encode, b64decode
+import os
+from base64 import b64decode, b64encode
 
 #Third-party imports
-from cryptography.hazmat.primitives import serialization, hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
+from dotenv import load_dotenv
 
 #Other files imports
 from src.utils.custom_logger import log_handler
 
 """VARIABLES-----------------------------------------------------------"""
-#Get api key from environment
+#Get api key from environment (load .env first, values are read at import time)
+load_dotenv()
 E_PRIVATE_KEY = os.getenv("E_PRIVATE_KEY")
 E_PRIVATE_PASSWORD = os.getenv("E_PRIVATE_PASSWORD")
 E_PUBLIC_KEY = os.getenv("E_PUBLIC_KEY")

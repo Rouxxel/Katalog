@@ -14,12 +14,13 @@ import re
 
 #Third-party imports
 import phonenumbers
+from fastapi import HTTPException
+
+from src.core_specs.configuration.config_loader import config_loader
 
 #Other files imports
 from src.utils.custom_logger import log_handler
-from src.core_specs.configuration.config_loader import config_loader
-from src.core_specs.data.data_loader import data_loader
-from fastapi import HTTPException
+
 
 def validate_email_format(email: str) -> bool:
     """
