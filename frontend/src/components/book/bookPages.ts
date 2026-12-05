@@ -1,4 +1,5 @@
 // UI-only: splits a LibraryCard into book pages. Reads card fields, never calls the API.
+import { parseBlocks } from "../../lib/markdownBlocks.ts";
 import type { FactClaimResult, LibraryCard, SourceCitation, VerdictStatus } from "../../api/types.ts";
 
 export type BookPage =
@@ -13,23 +14,63 @@ const MAX_PROSE = 760;
 const CLAIMS_PER_PAGE = 2;
 const SOURCES_PER_PAGE = 3;
 
-/** Splits long prose at sentence ends so no page has to squeeze. */
-export function splitProse(text: string, max = MAX_PROSE): string[] {
-  if (text.length <= max) return [text];
-  const sentences = text.match(/[^.!?]+[.!?]+(\s*\[\d+\])*\s*|[^.!?]+$/g) ?? [text];
-  const chunks: string[] = [];
-  let current = "";
-  for (const s of sentences) {
-    if (current && current.length + s.length > max) {
-      chunks.push(current.trim());
-      current = "";
-    }
-    current += s;
-  }
-  if (current.trim()) chunks.push(current.trim());
-  return chunks;
+/** Splits one run of prose at sentence ends. A "3." inside a number or a citation marker is not an end. */
+function sentences(text: string): string[] {
+  return text.match(/[\s\S]+?[.!?]+(?:\s*\[\d+\])*(?=\s|$)\s*|[\s\S]+$/g) ?? [text];
 }
 
+interface Unit {
+  text: string;
+  /** What joins this unit to the previous one inside a chunk. */
+  sep: string;
+}
+
+/** Breaks markdown text into units that may start a page: paragraphs, list items, then sentences. */
+function toUnits(text: string, max: number): Unit[] {
+  const units: Unit[] = [];
+  const add = (body: string, prefix: string, sep: string) => {
+    const indented = body.replace(/\n/g, "\n   ");
+    if ((prefix + indented).length <= max) {
+      units.push({ text: prefix + indented, sep });
+      return;
+    }
+    sentences(body).forEach((s, i) => {
+      const piece = s.trim();
+      if (piece) units.push({ text: i === 0 ? prefix + piece : piece, sep: i === 0 ? sep : " " });
+    });
+  };
+  parseBlocks(text).forEach((block) => {
+    if (block.type === "p") add(block.text, "", "\n\n");
+    else if (block.type === "h") units.push({ text: `### ${block.text}`, sep: "\n\n" });
+    else {
+      block.items.forEach((item, i) =>
+        add(item, block.type === "ol" ? `${block.start + i}. ` : "- ", i === 0 ? "\n\n" : "\n"),
+      );
+    }
+  });
+  return units;
+}
+
+/**
+ * Splits long prose onto pages at paragraph, list-item and sentence boundaries, in that order.
+ * Markdown stays intact: a list item is never cut at its marker, and a list that continues on
+ * the next page keeps its numbering (the page starts at "3. ...").
+ */
+export function splitProse(text: string, max = MAX_PROSE): string[] {
+  if (text.length <= max) return [text];
+  const chunks: string[] = [];
+  let current = "";
+  for (const unit of toUnits(text, max)) {
+    if (current && current.length + unit.sep.length + unit.text.length > max) {
+      chunks.push(current);
+      current = unit.text;
+    } else {
+      current += (current ? unit.sep : "") + unit.text;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
 function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));

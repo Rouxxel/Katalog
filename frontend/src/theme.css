@@ -418,3 +418,11 @@ body {
   .kind-filter { min-width: 0; width: 100%; }
   .kind-filter button { flex: 1; padding: 0.45rem 0.4rem; font-size: 0.6875rem; letter-spacing: 0.04em; }
 }
+
+/* Book toolbar: thinner bar; the book is centred in the space below it (see Book.css). */
+.book-toolbar .audio-pill { min-height: 2rem; padding: 0 0.7rem; font-size: 0.7rem; }
+.book-toolbar-call { font-size: 0.7rem; }
+@media (max-width: 640px) {
+  .book-toolbar { padding: 0.15rem 0.3rem 0.15rem 0.75rem; row-gap: 0.1rem; }
+  .book-toolbar-title { font-size: 0.9rem; }
+}
