@@ -13,6 +13,7 @@ It sets up routers, CORS, static files, custom logger, rate limiter, and loads e
 
 #Native imports
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -57,11 +58,54 @@ def get_cors_origins() -> list[str]:
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
+def get_cors_origin_regex() -> str | None:
+    """Optional CORS_ORIGIN_REGEX (for example preview domains); None when unset or blank."""
+    raw = os.getenv("CORS_ORIGIN_REGEX", "").strip()
+    if not raw:
+        return None
+    try:
+        re.compile(raw)
+    except re.error as exc:
+        raise ValueError(f"CORS_ORIGIN_REGEX is not a valid regular expression: {exc}") from None
+    return raw
+
+
+def get_server_port() -> int:
+    """Port to bind: the PORT variable that hosts such as Render set, else the configured port."""
+    raw = os.getenv("PORT", "").strip()
+    if not raw:
+        return config_loader["network"]["server_port"]
+    try:
+        port = int(raw)
+    except ValueError:
+        raise ValueError(f"PORT must be an integer, got {raw!r}") from None
+    if not 1 <= port <= 65535:
+        raise ValueError(f"PORT must be between 1 and 65535, got {port}")
+    return port
+
+
+def get_server_options() -> dict:
+    """Keyword arguments for uvicorn.run.
+
+    Forwarded headers are trusted from any proxy ("*") so the rate limiter, which keys on the client
+    address, sees the real client IP behind the host proxy instead of the proxy address.
+    """
+    network = config_loader["network"]
+    return {
+        "host": network["host"],
+        "port": get_server_port(),
+        "reload": network["reload"],
+        "workers": network["workers"],
+        "proxy_headers": network["proxy_headers"],
+        "forwarded_allow_ips": "*",
+    }
+
+
 """API APP-----------------------------------------------------------"""
 #Lifespan event manager (startup and shutdown)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    port = config_loader["network"]["server_port"]
+    port = get_server_port()
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     log_handler.info(f"Katalog API server starting on port {port}")
     try:
@@ -91,6 +135,7 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_origins(),
+    allow_origin_regex=get_cors_origin_regex(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -115,16 +160,7 @@ app.include_router(audio_router)
 
 """Start server-----------------------------------------------------------"""
 if __name__ == "__main__":
-    port = config_loader["network"]["server_port"]
-    
-    uvicorn.run(
-        config_loader["network"]["uvicorn_app_reference"],
-        host=config_loader["network"]["host"],
-        port=config_loader["network"]["server_port"],
-        reload=config_loader["network"]["reload"],
-        workers=config_loader["network"]["workers"],
-        proxy_headers=config_loader["network"]["proxy_headers"]
-    )
+    uvicorn.run(config_loader["network"]["uvicorn_app_reference"], **get_server_options())
     
     log_handler(f"Loaded configuration: \n {config_loader}")
     log_handler(f"Loaded data: \n {data_loader}")

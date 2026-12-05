@@ -130,6 +130,27 @@ async def test_failure_is_logged_at_error_without_the_query(install, caplog):
     assert FAKE_KEY not in caplog.text
 
 
+async def test_empty_extract_result_is_logged_as_warning(install, caplog):
+    install(FakeTavily(extract_result={"results": []}))
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError):
+        await tavily_client.extract("https://a.test")
+
+    records = [record for record in caplog.records if "service=tavily" in record.getMessage()]
+    assert [record.levelname for record in records] == ["WARNING"]
+    assert "error=NoContent" in records[0].getMessage()
+
+
+async def test_genuine_extract_failure_is_still_logged_as_error(install, caplog):
+    install(FakeTavily(error=RuntimeError("boom")))
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError):
+        await tavily_client.extract("https://a.test")
+
+    records = [record for record in caplog.records if "service=tavily" in record.getMessage()]
+    assert [record.levelname for record in records] == ["ERROR"]
+
+
 async def test_rejected_key_names_the_variable(install, caplog):
     install(FakeTavily(error=InvalidAPIKeyError("Unauthorized: invalid API key")))
 

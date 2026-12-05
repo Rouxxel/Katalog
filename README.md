@@ -159,6 +159,44 @@ The full list of settings, with defaults, is in [backend/README.md](backend/READ
 
 From `backend/`, run `docker-compose up --build`.
 
+## Deployment
+
+The backend runs on [Render](https://render.com) and the frontend on [Vercel](https://vercel.com). Both have free tiers.
+
+### Backend on Render
+
+1. In Render, choose **New, Blueprint** and select this repository. Render reads `render.yaml` and creates the `katalog-api` web service (Python, root directory `backend`, health check `/api/health`).
+2. Enter the values Render asks for (the table below). Secrets are never stored in `render.yaml`.
+3. After the first deploy, open `https://<your-service>.onrender.com/api/health` to confirm the API is up and which services have keys.
+
+| Variable | Value | Required |
+| --- | --- | --- |
+| `NEBIUS_API_KEY` | Nebius Token Factory key | Yes, for Explain and Verify |
+| `TAVILY_API_KEY` | Tavily key | Yes, for Explain and Verify |
+| `ELEVENLABS_API_KEY` | ElevenLabs key | For voice input and narration |
+| `CORS_ORIGINS` | The Vercel domain, for example `https://katalog.vercel.app` (comma separated for several) | Yes |
+| `CORS_ORIGIN_REGEX` | Optional pattern for extra origins, for example `https://katalog-.*\.vercel\.app` for preview deployments | No |
+| `NEBIUS_MODEL` | Preset to `Qwen/Qwen3-30B-A3B-Instruct-2507` | No |
+| `ELEVENLABS_VOICE_ID` | Preset to the premade voice `JBFqnCBsd6RMkjVDRZzb` | No |
+| `REDIS_ENABLED` | Preset to `false` | No |
+| `PORT` | Set by Render. The server binds to it | Automatic |
+
+### Frontend on Vercel
+
+1. In Vercel, import this repository and set the **Root Directory** to `frontend`. The Vite preset is detected (build command `npm run build`, output `dist`).
+2. Add the environment variable below, then deploy. `frontend/vercel.json` rewrites every path to `index.html`, so links to a card or page work after a reload.
+3. Copy the Vercel domain into `CORS_ORIGINS` on Render and redeploy the backend.
+
+| Variable | Value |
+| --- | --- |
+| `VITE_API_BASE_URL` | The Render URL, for example `https://katalog-api.onrender.com` (no trailing slash) |
+
+### Free-tier limits
+
+- A free Render service sleeps after a period without traffic. The first request after that takes about a minute while it wakes up.
+- The disk is wiped on every restart and deploy. The library goes back to the 4 sample cards and narration audio is generated again on demand.
+- Requests are rate limited per client IP. Behind Render's proxy the server uses the forwarded client address, so visitors do not share one limit.
+
 ## Tests and lint
 
 ```bash
