@@ -16,13 +16,13 @@ import "./App.css";
 import "./theme.css";
 
 export default function App() {
-  const [headerMode, setHeaderMode] = useState<CardMode | "all">("all");
+  const [kindMode, setKindMode] = useState<CardMode | "all">("all");
   const [barFilters, setBarFilters] = useState({ source: "all", q: "" } as Pick<
     LibraryFilters,
     "source" | "q"
   >);
-  const filters: LibraryFilters = { mode: headerMode, ...barFilters };
-  const unfiltered = headerMode === "all" && barFilters.source === "all" && barFilters.q.trim() === "";
+  const filters: LibraryFilters = { mode: kindMode, ...barFilters };
+  const unfiltered = kindMode === "all" && barFilters.source === "all" && barFilters.q.trim() === "";
 
   const library = useLibrary(filters);
   const job = useJob();
@@ -104,7 +104,7 @@ export default function App() {
   return (
     <>
       <PaperGrain />
-      <Header count={total ?? 0} activeMode={headerMode} onModeChange={setHeaderMode} />
+      <Header count={total ?? 0} />
       {/* UI-only: decorative reading-room banner. No data or handlers here. */}
       <div className="kt-hero" aria-hidden="false">
         <img className="kt-hero-img" src="/images/long_room_library.jpg" alt="" />
@@ -143,14 +143,14 @@ export default function App() {
             <span className="kt-section-title">The Card Catalogue</span>
             <span className="kt-section-fleuron">❦</span>
           </div>
-          <KindFilter mode={headerMode} onChange={setHeaderMode} />
+          <KindFilter mode={kindMode} onChange={setKindMode} />
           <FilterBar filters={filters} onChange={(next) => setBarFilters({ source: next.source, q: next.q })} />
           {library.error && (
             <p className="app-library-error" role="alert">
               {library.error}
             </p>
           )}
-          <Bookshelf cards={library.cards} onOpen={openCard} newId={newId} filterKey={`${headerMode}|${barFilters.source}|${barFilters.q}`} />
+          <Bookshelf cards={library.cards} onOpen={openCard} newId={newId} filterKey={`${kindMode}|${barFilters.source}|${barFilters.q}`} />
         </section>
       </main>
       <footer className="kt-colophon" aria-hidden="true">
