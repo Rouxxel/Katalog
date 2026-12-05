@@ -58,18 +58,9 @@ def test_health_treats_blank_key_as_unset(client, monkeypatch):
     assert client.get("/api/health").json()["services"]["nebius"] is False
 
 
-def test_process_is_not_implemented(client):
-    response = client.post("/api/process", json={"mode": "explain", "source_type": "text", "content": "hello"})
-
-    assert response.status_code == 501
-    assert response.json() == {"detail": "Not implemented"}
-
-
 def test_other_placeholder_routes_return_501(client):
     assert client.post("/api/transcribe").status_code == 501
     assert client.post("/api/library/abc/narrate").status_code == 501
-    assert client.get("/api/jobs/abc/events").status_code == 501
-    assert client.post("/api/process-file").status_code == 501
 
 
 def test_static_mount_exists(client):

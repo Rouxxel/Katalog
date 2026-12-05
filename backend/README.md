@@ -34,7 +34,35 @@ backend/
   .env.example                  # Environment variable placeholders
 ```
 
-Only `GET /api/health` is implemented. The other routes return `501 {"detail": "Not implemented"}` until they are filled in.
+`GET /api/health` and the process endpoints below are implemented. The library and audio routes return `501 {"detail": "Not implemented"}` until they are filled in.
+
+## Process endpoints
+
+Processing runs as a background job. Submit a source, then follow the job's progress over Server-Sent Events.
+
+| Method | Path | Request | Response |
+| --- | --- | --- | --- |
+| POST | `/api/process` | JSON `{ "mode": "explain" \| "verify", "source_type": "text" \| "url" \| "youtube" \| "voice", "content": string }` | `202 { "job_id": string }` |
+| POST | `/api/process-file` | multipart `file` (`.pdf` or `.docx`, max 10 MB) and `mode` | `202 { "job_id": string }` |
+| GET | `/api/jobs/{job_id}/events` | none | `text/event-stream` |
+
+Errors are JSON `{ "detail": string }`: `400` (empty content, invalid `mode` or `source_type`, empty file), `404` (unknown or expired job), `413` (file over 10 MB), `415` (unsupported file type, including `.doc`), `429` (rate limit), `503` (`NEBIUS_API_KEY` or `TAVILY_API_KEY` is missing). Validation happens before a job is created. YouTube input currently ends in an `error` event because transcript extraction is not available yet.
+
+### Event stream
+
+Each event has an `event:` name and one JSON object in `data:`. Events of a finished job are replayed to late subscribers, and the stream closes after `done` or `error`. Jobs expire after 15 minutes.
+
+```
+event: step
+data: {"index": 1, "total": 4, "key": "reading_source", "label": "Reading source"}
+
+event: done
+data: {"card": { ...LibraryCard... }}
+```
+
+- `step`: `index`, `total`, `key`, `label`. Explain mode has 4 steps (`reading_source`, `consulting_archives`, `drafting_specimen`, `binding_card`). Verify mode has 5 (`reading_source`, `extracting_claims`, `consulting_archives`, `weighing_evidence`, `binding_card`).
+- `done`: the stored card, `{ "card": LibraryCard }`.
+- `error`: `{ "message": string }` with a readable message. The card is not stored.
 
 ## Quick Start
 
