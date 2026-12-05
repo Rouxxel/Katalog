@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { IntakeDesk } from "./IntakeDesk.tsx";
+
+afterEach(cleanup);
+
+describe("IntakeDesk", () => {
+  it("toggles aria-pressed when the mode changes", () => {
+    render(<IntakeDesk onSubmit={() => {}} busy={false} />);
+    const explain = screen.getByRole("button", { name: /Teach me this/ });
+    const verify = screen.getByRole("button", { name: /Fact-check this/ });
+    expect(explain.getAttribute("aria-pressed")).toBe("true");
+    expect(verify.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(verify);
+    expect(explain.getAttribute("aria-pressed")).toBe("false");
+    expect(verify.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("disables submit while empty and follows the mode label", () => {
+    render(<IntakeDesk onSubmit={() => {}} busy={false} />);
+    const submit = screen.getByRole("button", { name: "Explain", description: "" }) as HTMLButtonElement;
+    expect(submit.type).toBe("submit");
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Text to catalog"), { target: { value: "hello" } });
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /Fact-check this/ }));
+    expect(screen.getByRole("button", { name: "Verify" }).getAttribute("type")).toBe("submit");
+  });
+
+  it("disables submit while busy", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<IntakeDesk onSubmit={onSubmit} busy={true} />);
+    const submit = container.querySelector<HTMLButtonElement>("button[type=submit]");
+    expect(submit?.disabled).toBe(true);
+  });
+
+  it("submits a text request", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<IntakeDesk onSubmit={onSubmit} busy={false} />);
+    fireEvent.change(screen.getByLabelText("Text to catalog"), { target: { value: "hello" } });
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(onSubmit).toHaveBeenCalledWith({
+      kind: "json",
+      mode: "explain",
+      source_type: "text",
+      content: "hello",
+    });
+  });
+
+  it("submits a web link and rejects non-http links", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<IntakeDesk onSubmit={onSubmit} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Web article" }));
+    const field = screen.getByLabelText("Article link");
+    fireEvent.change(field, { target: { value: "ftp://example.org" } });
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "https://example.org/a" } });
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(onSubmit).toHaveBeenCalledWith({
+      kind: "json",
+      mode: "explain",
+      source_type: "url",
+      content: "https://example.org/a",
+    });
+  });
+
+  it("shows a .docx message for a .doc upload", () => {
+    const { container } = render(<IntakeDesk onSubmit={() => {}} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Document" }));
+    const input = container.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["x"], "old.doc")] } });
+    expect(screen.getByRole("alert").textContent).toContain(".docx");
+  });
+
+  it("renders the mic slot beside the textarea", () => {
+    render(<IntakeDesk onSubmit={() => {}} busy={false} micSlot={<span>mic here</span>} />);
+    expect(screen.getByText("mic here")).toBeTruthy();
+  });
+});

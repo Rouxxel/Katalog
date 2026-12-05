@@ -1,0 +1,193 @@
+import { useId, useState } from "react";
+import type { FormEvent, KeyboardEvent, ReactNode } from "react";
+import type { CardMode, IntakeRequest } from "../../api/types.ts";
+import {
+  MAX_TEXT_CHARS,
+  buildIntakeRequest,
+  isIntakeEmpty,
+  validateFile,
+} from "../../lib/intake.ts";
+import type { IntakeTab } from "../../lib/intake.ts";
+import { FileDrop } from "./FileDrop.tsx";
+import { ModeToggle } from "./ModeToggle.tsx";
+import "./Intake.css";
+
+interface IntakeDeskProps {
+  onSubmit: (req: IntakeRequest) => void;
+  busy: boolean;
+  /** Optional slot beside the textarea (e.g. a microphone button). */
+  micSlot?: ReactNode;
+}
+
+const TABS: { id: IntakeTab; label: string }[] = [
+  { id: "text", label: "Text" },
+  { id: "web", label: "Web article" },
+  { id: "youtube", label: "YouTube" },
+  { id: "document", label: "Document" },
+];
+
+const URL_COPY = {
+  web: { label: "Article link", placeholder: "https://example.org/article" },
+  youtube: { label: "YouTube link", placeholder: "https://www.youtube.com/watch?v=..." },
+} as const;
+
+export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
+  const baseId = useId();
+  const [mode, setMode] = useState<CardMode>("explain");
+  const [tab, setTab] = useState<IntakeTab>("text");
+  const [text, setText] = useState("");
+  const [url, setUrl] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const input = { text, url, file };
+  const empty = isIntakeEmpty(tab, input);
+  const submitLabel = mode === "explain" ? "Explain" : "Verify";
+  const errorId = `${baseId}-error`;
+
+  const selectTab = (next: IntakeTab) => {
+    setTab(next);
+    setError(null);
+  };
+
+  const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next = index;
+    if (event.key === "ArrowRight") next = (index + 1) % TABS.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length;
+    else return;
+    event.preventDefault();
+    selectTab(TABS[next].id);
+    document.getElementById(`${baseId}-tab-${TABS[next].id}`)?.focus();
+  };
+
+  const handleFile = (next: File | null) => {
+    if (next === null) {
+      setFile(null);
+      setError(null);
+      return;
+    }
+    const result = validateFile(next);
+    if (result.ok) {
+      setFile(next);
+      setError(null);
+    } else {
+      setFile(null);
+      setError(result.message);
+    }
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || empty) return;
+    const result = buildIntakeRequest(tab, mode, input);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setError(null);
+    onSubmit(result.value);
+  };
+
+  const urlField = tab === "web" || tab === "youtube" ? URL_COPY[tab] : null;
+
+  return (
+    <form className={`intake-desk brass-frame intake-${mode}`} onSubmit={handleSubmit} noValidate>
+      <div className="intake-inner">
+        <div className="intake-head">
+          <h2 className="intake-title">Intake desk</h2>
+          <ModeToggle
+            mode={mode}
+            onChange={(next) => {
+              setMode(next);
+              setError(null);
+            }}
+          />
+        </div>
+
+        <div className="intake-tabs" role="tablist" aria-label="Source type">
+          {TABS.map((item, index) => (
+            <button
+              key={item.id}
+              id={`${baseId}-tab-${item.id}`}
+              type="button"
+              role="tab"
+              className="intake-tab"
+              aria-selected={tab === item.id}
+              aria-controls={`${baseId}-panel`}
+              tabIndex={tab === item.id ? 0 : -1}
+              onClick={() => selectTab(item.id)}
+              onKeyDown={(event) => handleTabKey(event, index)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`} className="intake-panel">
+          {tab === "text" && (
+            <div className="intake-text-row">
+              <div className="intake-field">
+                <label htmlFor={`${baseId}-text`} className="intake-label">
+                  Text to catalog
+                </label>
+                <textarea
+                  id={`${baseId}-text`}
+                  className="intake-input intake-textarea"
+                  rows={6}
+                  maxLength={MAX_TEXT_CHARS}
+                  value={text}
+                  disabled={busy}
+                  aria-describedby={error ? errorId : undefined}
+                  placeholder="Paste a passage, claim or question..."
+                  onChange={(event) => {
+                    setText(event.target.value);
+                    setError(null);
+                  }}
+                />
+                <p className="intake-counter" aria-live="polite">
+                  {text.length} / {MAX_TEXT_CHARS}
+                </p>
+              </div>
+              {micSlot && <div className="intake-mic-slot">{micSlot}</div>}
+            </div>
+          )}
+
+          {urlField && (
+            <div className="intake-field">
+              <label htmlFor={`${baseId}-url`} className="intake-label">
+                {urlField.label}
+              </label>
+              <input
+                id={`${baseId}-url`}
+                type="url"
+                className="intake-input"
+                value={url}
+                disabled={busy}
+                placeholder={urlField.placeholder}
+                aria-describedby={error ? errorId : undefined}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  setError(null);
+                }}
+              />
+            </div>
+          )}
+
+          {tab === "document" && <FileDrop file={file} onFile={handleFile} disabled={busy} />}
+        </div>
+
+        {error && (
+          <p id={errorId} className="intake-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="intake-actions">
+          <button type="submit" className={`intake-submit intake-submit-${mode}`} disabled={busy || empty}>
+            {submitLabel}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
