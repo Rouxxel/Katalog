@@ -32,7 +32,7 @@ function plain(text: string): string {
 const PLAIN_EQUIVALENTS: [RegExp, string][] = [
   [/[\u2010\u2011\u2012\u2212]/g, "-"],
   [/[\u00A0\u2002-\u200A\u202F\u205F]/g, " "],
-  [/[\u00AD\u200B\u200C\u200D\uFEFF]/g, ""],
+  [/\u00AD|\u200B|\u200C|\u200D|\uFEFF/g, ""],
 ];
 const SUBSCRIPTS = "\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089";
 
