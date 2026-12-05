@@ -11,8 +11,9 @@ FAKE_KEY = "nebius-test-key-1234567890"
 SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
 
 
-def _response(content):
-    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+def _response(content, finish_reason="stop"):
+    message = SimpleNamespace(content=content)
+    return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish_reason)])
 
 
 def _bad_request():
@@ -30,6 +31,8 @@ class FakeCompletions:
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
+        if isinstance(outcome, tuple):
+            return _response(*outcome)
         return _response(outcome)
 
 
@@ -112,3 +115,64 @@ async def test_missing_key_raises_without_leaking_values(monkeypatch):
     message = str(exc_info.value)
     assert "NEBIUS_API_KEY" in message
     assert FAKE_KEY not in message
+
+async def test_requests_default_max_tokens_and_temperature(fake_sdk, monkeypatch):
+    monkeypatch.delenv("NEBIUS_MAX_TOKENS", raising=False)
+    fake_sdk.completions = FakeCompletions(['{"ok": true}'])
+
+    await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    call = fake_sdk.completions.calls[0]
+    assert call["max_tokens"] == 4096
+    assert call["temperature"] == 0.2
+
+
+async def test_max_tokens_env_override(fake_sdk, monkeypatch):
+    monkeypatch.setenv("NEBIUS_MAX_TOKENS", "1000")
+    fake_sdk.completions = FakeCompletions(['{"ok": true}'])
+
+    await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert fake_sdk.completions.calls[0]["max_tokens"] == 1000
+
+
+async def test_parses_fenced_json(fake_sdk):
+    fake_sdk.completions = FakeCompletions(['```json\n{"ok": true}\n```'])
+
+    result = await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert result == {"ok": True}
+    assert len(fake_sdk.completions.calls) == 1
+
+
+async def test_parses_json_with_surrounding_prose(fake_sdk):
+    text = 'Here is the verdict: {"ok": true, "note": "a } brace and \\" quote {"} Hope it helps.'
+    fake_sdk.completions = FakeCompletions([text])
+
+    result = await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert result == {"ok": True, "note": 'a } brace and " quote {'}
+    assert len(fake_sdk.completions.calls) == 1
+
+
+async def test_truncated_response_retries_with_doubled_max_tokens(fake_sdk, monkeypatch):
+    monkeypatch.setenv("NEBIUS_MAX_TOKENS", "500")
+    fake_sdk.completions = FakeCompletions([('{"ok": tr', "length"), ('{"ok": true}', "stop")])
+
+    result = await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert result == {"ok": True}
+    calls = fake_sdk.completions.calls
+    assert [call["max_tokens"] for call in calls] == [500, 1000]
+
+
+async def test_two_truncated_responses_raise_length_error(fake_sdk):
+    fake_sdk.completions = FakeCompletions([('{"ok": tr', "length"), ('{"ok": tru', "length")])
+
+    with pytest.raises(UpstreamError) as exc_info:
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert exc_info.value.service == "nebius"
+    assert "length" in str(exc_info.value) or "too long" in str(exc_info.value)
+    assert len(fake_sdk.completions.calls) == 2
+
