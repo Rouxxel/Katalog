@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { LibraryCard } from "../../api/types.ts";
 import { splitCitations } from "../../lib/cardText.ts";
+import { downloadCardPdf } from "../../lib/cardPdf.ts";
+import { Markdown } from "../../lib/markdown.tsx";
 import { AudioPill } from "../cards/AudioPill.tsx";
 import { CitationPill } from "../cards/CitationPill.tsx";
 import { VerdictStamp } from "../cards/VerdictStamp.tsx";
@@ -155,22 +157,44 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
       seg.type === "text" ? <span key={i}>{seg.text}</span> : <CitationPill key={i} id={seg.id} onClick={goToSource} />,
     );
 
+  const md = (value: string): ReactNode => <Markdown text={value} renderText={text} />;
+
   const pageNumber = (slot: Slot) => {
     const i = pages.indexOf(slot as BookPage);
     return i >= 0 ? i + 1 : null;
   };
 
-  const renderSlot = (slot: Slot | undefined, side: "left" | "right" | "single") => {
-    if (!slot) return <div className={`book-page book-page-${side} book-page-blank`} />;
-    const n = pageNumber(slot);
+  const prevDisabled = spread === 0 || !!flip;
+  const nextDisabled = spread === lastSpread || !!flip;
+  const spreadLabel = narrow ? `Page ${spread + 1} of ${pages.length}` : `Spread ${spread + 1} of ${lastSpread + 1}`;
+
+  const renderSlot = (slot: Slot | undefined, side: "left" | "right" | "single", controls = false) => {
+    const n = slot ? pageNumber(slot) : null;
+    const foot = controls ? (
+      <div className="book-page-foot">
+        {side !== "right" ? (
+          <button type="button" className="book-page-nav book-page-prev" aria-label="Previous page" title={spreadLabel} disabled={prevDisabled} onClick={() => go(spread - 1)}>
+            {"\u2039 Prev"}
+          </button>
+        ) : <span />}
+        {n !== null ? <span className="book-folio">{`\u2014 ${n} \u2014`}</span> : <span />}
+        {side !== "left" ? (
+          <button type="button" className="book-page-nav book-page-next" aria-label="Next page" title={spreadLabel} disabled={nextDisabled} onClick={() => go(spread + 1)}>
+            {"Next \u203A"}
+          </button>
+        ) : <span />}
+      </div>
+    ) : n !== null ? (
+      <div className="book-page-foot"><span /><span className="book-folio">{`\u2014 ${n} \u2014`}</span><span /></div>
+    ) : null;
+    if (!slot) return <div className={`book-page book-page-${side} book-page-blank`}>{foot}</div>;
     return (
       <div className={`book-page book-page-${side} book-page-${slot.kind}`}>
         <div className="book-page-inner">{renderContent(slot)}</div>
-        {n !== null && <span className="book-folio">— {n} —</span>}
+        {foot}
       </div>
     );
   };
-
   const titleId = `book-title-${card.id}`;
 
   const renderContent = (slot: Slot): ReactNode => {
@@ -213,12 +237,12 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
           <>
             <p className="book-kicker">{card.call_number} · {card.source_type} · {card.source_label}</p>
             <h2 className="book-title">{card.title}</h2>
-            <p className="book-essence">{text(card.summary)}</p>
+            <div className="book-essence">{md(card.summary)}</div>
             {slot.verdict && (
               <div className="book-verdict">
                 <span className="book-subhead">Overall Verdict</span>
                 <VerdictStamp verdict={slot.verdict} animate />
-                {slot.note && <p>{text(slot.note)}</p>}
+                {slot.note && <div className="book-verdict-note">{md(slot.note)}</div>}
               </div>
             )}
           </>
@@ -227,7 +251,7 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
         return (
           <section className={slot.accent ? "book-accent" : undefined}>
             <h3 className="book-heading">{slot.heading}{slot.cont && <em> (continued)</em>}</h3>
-            <p className="book-prose">{text(slot.text)}</p>
+            <div className="book-prose">{md(slot.text)}</div>
           </section>
         );
       case "claims":
@@ -238,12 +262,16 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
               {slot.claims.map(({ claim, n }) => (
                 <li key={n}>
                   <span className="book-claim-n">{n}</span>
-                  <p className="book-claim-text">{claim.claim}</p>
+                  <div className="book-claim-text">{md(claim.claim)}</div>
                   <VerdictStamp verdict={claim.verdict} />
-                  <p>
-                    {text(claim.explanation)}
-                    {claim.citation_ids.map((id) => <CitationPill key={id} id={id} onClick={goToSource} />)}
-                  </p>
+                  <div className="book-claim-expl">
+                    {md(claim.explanation)}
+                    {claim.citation_ids.length > 0 && (
+                      <p className="book-claim-cites">
+                        {claim.citation_ids.map((id) => <CitationPill key={id} id={id} onClick={goToSource} />)}
+                      </p>
+                    )}
+                  </div>
                 </li>
               ))}
             </ol>
@@ -295,7 +323,7 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
     stage = (
       <div className="book-stage book-stage-single">
         <div key={target} className="book-single">
-          {renderSlot(at(target), "single")}
+          {renderSlot(at(target), "single", true)}
         </div>
         {flip && (
           <div className={`book-single-leaf book-single-leaf-${flip}`} aria-hidden="true">
@@ -309,8 +337,8 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
     const rightSlot = flip === "next" ? at(base + 3) : at(base + 1);
     stage = (
       <div className="book-stage">
-        {renderSlot(leftSlot, "left")}
-        {renderSlot(rightSlot, "right")}
+        {renderSlot(leftSlot, "left", true)}
+        {renderSlot(rightSlot, "right", true)}
         <div className="book-gutter" aria-hidden="true" />
         {flip === "next" && (
           <div className="book-leaf book-leaf-next" aria-hidden="true">
@@ -353,22 +381,13 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
           <span className="book-toolbar-call">{card.call_number}</span>
           <span className="book-toolbar-title">{card.title}</span>
           <AudioPill card={card} />
+          <button type="button" className="book-export" aria-label="Export as PDF" title="Download this card as a PDF" onClick={() => downloadCardPdf(card)}>PDF</button>
           <button type="button" className="book-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="book-body">
           {stage}
         </div>
-        <div className="book-nav">
-          <button type="button" className="book-nav-btn" aria-label="Previous page" disabled={spread === 0 || !!flip} onClick={() => go(spread - 1)}>
-            ‹ Prev
-          </button>
-          <span className="book-nav-count">
-            {narrow ? `Page ${spread + 1} of ${pages.length}` : `Spread ${spread + 1} of ${lastSpread + 1}`}
-          </span>
-          <button type="button" className="book-nav-btn" aria-label="Next page" disabled={spread === lastSpread || !!flip} onClick={() => go(spread + 1)}>
-            Next ›
-          </button>
-        </div>
+        <span className="book-sr" role="status">{spreadLabel}</span>
         {/* Hidden title so the dialog name exists even before the title page is shown. */}
         <h2 id={titleId} className="book-sr">{card.title}</h2>
       </div>
