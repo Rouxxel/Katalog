@@ -1,0 +1,61 @@
+.app-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.app-intake,
+.app-progress {
+  width: 100%;
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+.app-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.app-progress > .indexing-progress {
+  width: 100%;
+}
+
+.app-retry {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-mahogany);
+  background: var(--bg-paper-raised);
+  border: 1px solid var(--border-brass);
+  border-radius: 2px;
+  padding: 0.5rem 1.25rem;
+  cursor: pointer;
+}
+
+.app-retry:hover {
+  background: var(--bg-paper-deep);
+}
+
+.app-retry:focus-visible {
+  outline: 2px solid var(--accent-royal);
+  outline-offset: 2px;
+}
+
+.app-library {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.app-library-error {
+  color: var(--verdict-misleading);
+  font-family: "Newsreader", serif;
+}
