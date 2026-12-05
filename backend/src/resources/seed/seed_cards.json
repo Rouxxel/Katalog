@@ -1,1 +1,377 @@
-[]
+[
+  {
+    "mode": "explain",
+    "source_type": "text",
+    "source_label": "Pasted text",
+    "title": "How mRNA vaccines teach your body to fight viruses",
+    "tags": [
+      "vaccines",
+      "mrna",
+      "immune system",
+      "coronavirus",
+      "science explained"
+    ],
+    "summary": "mRNA vaccines provide cells with temporary instructions to make a harmless piece of a virus, like the spike protein from SARS-CoV-2. This triggers the immune system to build protection without exposing the body to the actual virus. The mRNA breaks down quickly and does not affect your DNA.",
+    "explanation_sections": {
+      "mental_model": "imagine the mRNA vaccine as a temporary instruction note dropped into your cells. The note tells them how to build a single, harmless piece of a virus—like a fake key that fits a lock on the virus. Your body sees the fake key and learns how to fight the real one if it ever shows up. Once the job is done, the note self-destructs, like a Snapchat message.",
+      "deep_dive": "mRNA vaccines contain synthetic messenger RNA that carries instructions for making a specific viral protein—such as the spike protein of SARS-CoV-2. After injection, lipid nanoparticles deliver the mRNA into muscle cells and dendritic cells. The cell’s ribosomes read the mRNA and produce the spike protein, which is then displayed on the cell surface. The immune system detects this foreign protein and activates B-cells to make antibodies and T-cells to destroy infected cells. This prepares the body to respond quickly if the real virus appears later. The mRNA is naturally broken down by the cell within days and never enters the nucleus or alters DNA [2][3][6].",
+      "nuances_and_misconceptions": "a common myth is that mRNA vaccines can alter your DNA—but this is false. mRNA does not enter the cell nucleus, where DNA is stored, and cannot change your genetic code [2][6]. Another misconception is that the vaccine contains the live virus, but it only includes genetic instructions for a single protein, not the whole virus [1][5]. Some people worry about long-term effects, but the mRNA degrades rapidly and the immune response is temporary and self-limiting [3].",
+      "curiosity_prompt": "if mRNA vaccines can be made so quickly, could they one day be used to fight other rapidly mutating viruses like influenza or HIV?"
+    },
+    "verification_report": null,
+    "citations": [
+      {
+        "id": 1,
+        "title": "How mRNA Vaccines Work: A Simple Explanation",
+        "url": "https://www.explainitdaily.com/health/explain-it-how-do-mrna-vaccines-work",
+        "domain": "explainitdaily.com",
+        "snippet": "Inside the cell, ribosomes read the mRNA and translate it into the spike protein. This protein is then presented on the cell's surface, prompting an immune response. The immune system recognizes the spike protein as a foreign entity and begins to produce antibodies and activate T-cells, which are critical for adaptive immunity. [...] At the core of mRNA vaccines is the concept of using synthetic mRNA to instruct cells in the body to produce a specific antigen. In this case, that antigen is the spike protein of the SARS-CoV-2 virus. Once the vaccine is administered, the lipid nanoparticles encapsulating the mRNA facilitate its entry into the cells. [...] ### ... like I'm 5 years old\n\nmRNA vaccines, like those developed for COVID-19, work by using a small piece of genetic material called messenger RNA (mRNA). This mRNA acts like a set of instructions for our cells. When the vaccine is injected, it enters our cells and provides them with the blueprint to make a harmless piece of the virus, specifically the spike protein found on the surface of the virus."
+      },
+      {
+        "id": 2,
+        "title": "What are mRNA vaccines and how do they work?: MedlinePlus Genetics",
+        "url": "https://medlineplus.gov/genetics/understanding/therapy/mrnavaccines",
+        "domain": "medlineplus.gov",
+        "snippet": "mRNA vaccines contain a piece of mRNA that carries instructions for making a protein, or part of a protein, from a germ. mRNA vaccines do not contain the germ itself and cannot cause diseases. After vaccination, cells can use the mRNA to temporarily produce the germ protein. Cells then quickly break down and remove the mRNA. mRNA from vaccines does not enter the cell nucleus and does not alter DNA."
+      },
+      {
+        "id": 3,
+        "title": "How Do mRNA Vaccines Work? Research Facts and Common Myths",
+        "url": "https://www.healthline.com/health/how-does-mrna-vaccine-work",
+        "domain": "healthline.com",
+        "snippet": "Additionally, vaccine mRNA only stays in your cells for a short time. It’s destroyed after a cell has used it to make the spike protein.\n\nThe mRNA vaccines instruct your cells on how to temporarily make a protein from a disease-causing pathogen. Your immune system can then see this protein and generate an immune response against it that can protect you against disease in the future. [...] When you’re vaccinated, your immune system generates a response to the antigens present in the vaccine. That way, your body already has the tools to better protect you should you encounter the actual pathogen in the future.\n\nMRNA vaccines introduce your immune system to an antigen in a unique way. Instead of using a weakened or inactivated form of a pathogen, they work by teaching your body’s cells how to temporarily produce an antigen themselves."
+      },
+      {
+        "id": 4,
+        "title": "mRNA Technology: How Does It Work?",
+        "url": "https://www.webmd.com/vaccines/ss/slideshow-mrna-technology",
+        "domain": "webmd.com",
+        "snippet": "6/ 11\n\n## mRNA Vaccines and COVID-19\n\nCOVID-19 mRNA vaccines are given in the upper arm muscle. The mRNA enters your muscle cells and instructs them to make “spike proteins.” It’s the same type of protein found on the surface of the SARS-CoV-2 coronavirus, which attaches to cells to cause a COVID-19 infection. After your body builds antibodies against the spike protein, it protects you against becoming severely ill with the COVID-19 virus infection. Bivalent mRNA booster shots are recommended. [...] 3/ 11\n\n## mRNA Vaccines vs. Traditional Vaccines\n\nTraditional vaccines use weakened or inactivated germs to trigger an immune response in our body. mRNA vaccines use genetically engineered molecules that teach your cells to make a harmless piece of protein that belongs to a specific virus. This triggers your immune system to make antibodies that are designed to attack and destroy the viral protein.\n\nWhy Does mRNA Vaccine Use Protein?\n\n4/ 11\n\n## Why Does mRNA Vaccine Use Protein? [...] This mRNA technology uses viral protein because it plays an important role in a successful infection. The protein enables a virus to enter your body, attach itself to a cell, replicate, and spread. mRNA vaccines teach our cells to build antibodies against the protein particle and prevent infection and keep you from getting seriously ill.\n\nHow mRNA Vaccines Work\n\n5/ 11\n\n## How mRNA Vaccines Work"
+      },
+      {
+        "id": 5,
+        "title": "COVID-19 Vaccine: How do mRNA Vaccines Work? - Akadeum",
+        "url": "https://www.akadeum.com/blog/covid-19-vaccine-how-do-mrna-vaccines-work",
+        "domain": "akadeum.com",
+        "snippet": "All known variations of the SARS-CoV-2 virus have a characteristic spike protein. The available mRNA vaccines work by teaching the immune system to recognize and attack that spike protein when it presents itself. This particular protein cannot cause harm alone, so the vaccine cannot itself cause infection by the virus. Consequently, when an individual is later exposed to the virus, the body can instantly target the spike protein and leave the rest of the pathogen unable to infect healthy cells. [...] mRNA vaccines work in much the same way, although the genetic information doesn’t come from DNA in the nucleus, it comes from a group of scientists who have developed a code to make the exact protein they want. They send the synthetic mRNA into the body, enveloped in a defensive polymer shell that allows it to pass through the plasma membrane of cells. If there were no defensive envelope, the mRNA would be identified by the immune system and eradicated before being able to develop the desired [...] The COVID-19 vaccines being administered by Pfizer/BioNTech and Moderna are unique, as they are the first mRNA vaccines, and as such, are dependent on mRNA to work properly. With these vaccines, synthetic mRNA attaches to cells and causes them to produce only a portion of the spike protein that is non-infectious. The virus itself is not present in either of the vaccines made by Pfizer/BioNTech or Moderna, just the necessary catalyst for the immune system to begin developing antibodies. This"
+      },
+      {
+        "id": 6,
+        "title": "mRNA Explained",
+        "url": "https://www.modernatx.com/media-center/all-media/blogs/mrna-explained",
+        "domain": "modernatx.com",
+        "snippet": "mRNA vaccines also engage our immune systems, but they take a novel approach. Instead of using parts of the weakened or inactive virus, these vaccines use mRNA to give our cells the instructions for how to make the antigen. Once our cells produce the antigen, our immune system recognizes it, knows that it doesn’t belong in our bodies, and then creates antibodies that will recognize and target that specific antigen. If we are exposed to the virus in the future, these antibodies are ready to [...] While mRNA serves as a messenger between DNA and the cell’s machinery responsible for making proteins, mRNA vaccines have no capacity to change or influence our genomic DNA. The RNA delivered by mRNA vaccines never enters the nucleus of our cells, which is where our DNA is.⁷ After the body produces an immune response, it gets rid of all vaccine ingredients through natural decay or elimination processes.\n\nmRNA Vaccines and Safety"
+      },
+      {
+        "id": 7,
+        "title": "Mechanism of action of mRNA-based vaccines",
+        "url": "https://www.researchgate.net/publication/318404052_Mechanism_of_action_of_mRNA-based_vaccines",
+        "domain": "researchgate.net",
+        "snippet": "... mRNA vaccines utilize lipid nanoparticles (LPNs) to encapsulate synthetic mRNA strands, which encode viral antigens such as the spike protein from SARS-CoV-2, prompting cells to produce this protein and trigger an immune response (see Fig. 1) . This mechanism is crucial for vaccine efficacy as it allows efficient delivery and translation within host cells, therefore LPNs ensure the effective functioning of mRNA vaccines . These nanoparticles are composed of lipids that form a protective [...] to produce this protein and trigger an immune response (see Fig. 1) . ..."
+      },
+      {
+        "id": 8,
+        "title": "mRNA Vaccines: Structure, Components, Mechanism, Production Process, Applications, Advantages, and Future Prospects",
+        "url": "https://www.doctor-dr.com/2026/05/mrna-vaccines-structure-components.html",
+        "domain": "doctor-dr.com",
+        "snippet": "- The working mechanism of mRNA vaccines involves several cellular and immunological processes that occur after vaccine administration.\n- After intramuscular injection, the encapsulated mRNA enters the body and is taken up by host cells, mainly myocytes and dendritic cells.\n- The plasma membrane of these cells invaginates and engulfs the mRNA-containing lipid nanoparticles through endocytosis, forming structures called endosomes.\n- Once inside the cell, endosomal escape occurs. [...] - Therefore, rather than supplying the antigen itself, mRNA vaccines rely on the body’s cellular machinery to generate the antigen internally, which then stimulates the immune system to develop protective immunity."
+      },
+      {
+        "id": 9,
+        "title": "Understanding COVID-19: How mRNA Vaccines Work | Yale School of Medicine",
+        "url": "https://medicine.yale.edu/media-player/understanding-covid-19-how-mrna-vaccines-work",
+        "domain": "medicine.yale.edu",
+        "snippet": "Messenger RNAs, mRNAS, are the messages that the cell uses to create a variety of proteins, which are building blocks and tools for cell function and survival. mRNA vaccines send that message with a blueprint, and it's a message that has an auto destruct feature, like Mission Impossible or a Snapchat message. The mRNA vaccine takes the blueprint of the viral spike protein, and enables the immune system to generate very protective high level neutralizing antibodies. The body recognizes that [...] In the past 10 to 15 years in the field of vaccinology and public health preparedness, there's been this focus on technologies in which we as a country and the world invested, without knowing what they would be targeting. mRNA vaccines have been tested in multiple clinical trials before, for infections like the Zika virus, HIV, and influenza. The mRNA vaccines are taking a small piece of the viral sequence and making mRNA out of them. It's not the entire virus, as it's impossible to make a"
+      },
+      {
+        "id": 10,
+        "title": "mRNA Vaccine Technology Overview: Plasmid DNA to LNP | SMOBIO",
+        "url": "https://www.smobio.com/overview-of-mrna-vaccine-technology-1-1",
+        "domain": "smobio.com",
+        "snippet": "The mRNA vaccine comes from a molecular engineering ensemble where RNA substance respective to target antigens is produced by in-vitro transcribing from a DNA vector built-in with its corresponding DNA sequence. The overall structure of messenger RNA (mRNA, from 5’to 3’ end) contains cap, 5’untranslated region (5’-UTR), open reading frame (ORF) of target antigen, 3’-UTR, and poly(A) tail. Owing to cell-free manufacturing, in-vitro transcribed RNA requires further processing to turn into [...] to turn into applicable mRNA through capping and poly-adenylation. The principal of mRNA vaccine is different from traditional vaccine. With appropriate delivery technology entering into cell cytoplasm, target antigen based on mRNA code will be made by intrinsic translation machinery and then trigger immunity. [...] The advantage of mRNA vaccine relies on its fast development cycle and ease of gene synthesis, which enables to combat emerging and mutation-prone virus transmission such as SARS-CoV-2 pandemic. With the successful clinical experience in safety and efficacy of mRNA vaccines against COVID-19 by Pfizer/BioNTech and Moderna, mRNA technology has drawn world-wide attention and shown more promising in its development. Compared to other types of vaccine, development of mRNA vaccines needs more efforts"
+      },
+      {
+        "id": 11,
+        "title": "RNA Vaccine - an overview | ScienceDirect Topics",
+        "url": "https://www.sciencedirect.com/topics/pharmacology-toxicology-and-pharmaceutical-science/rna-vaccine",
+        "domain": "sciencedirect.com",
+        "snippet": "The third advantage of mRNA vaccines lies in their production. The synthesis of clinical-grade mRNA is based on well-standardized in-vitro-transcription (IVT) processes. The manufacturing process uses a DNA template and various enzymes in a cell-free system. This process is relatively robust and scalable when compared with the culture-based production of DNA- or protein-based vaccines. Additionally, less optimization is required for synthesizing new antigen sequences of similar size. This [...] An RNA vaccine or mRNA (messenger RNA) vaccine is a novel kind of vaccine that work via introducing an mRNA sequence encoding a target antigen to incite an immune response \\. mRNA vaccines are highly effective at inducing cellular immunity, since antigens are expressed inside the cell \\. Over 150 COVID-19 vaccines are presently under progress via Biopharma Institute and investigation Governments in the globe \\. Recently, Moderna partnered with researchers at the Vaccine Research Center (VRC) [...] The first important advantage of mRNA vaccines is the safety profile. In contrast to live-attenuated and inactivated vaccines, mRNA vaccines exclude any concern associated with endotoxin and infection. Unlike DNA vaccines and viral vector-based vaccines, mRNA vaccines do not pose the risk of genomic integration and insertional mutagenesis because they do not require nuclear entry for their activity \\. The transient nature of mRNA activity is advantageous to avoid an incessant expression of the"
+      },
+      {
+        "id": 12,
+        "title": "Scientific principle, development and production of mRNA vaccine technology - BOC Sciences",
+        "url": "https://www.bocsci.com/resources/scientific-principle-development-and-production-of-mrna-vaccine-technology.html",
+        "domain": "bocsci.com",
+        "snippet": "3. Compared with plasmid DNA vaccines, they do not enter the nucleus and only express antigens in the cytoplasm, and there is no risk of integrating human genes.\n\n4. It does not rely on cell culture technology, and vaccines can be quickly constructed, and the risk of exogenous factor transmission is low.\n\n### Disadvantages\n\n1. Poor stability in vivo.\n\n2. Low immunogenicity. [...] Both Pfizer /BioNTech's mRNA vaccines BNT162b2 and Moderna's MRNA-1273 utilize nucleoside modification technology to replace uridine with pseudouridine.\n\nCureVac's mRNA vaccine, CVnCoV, uses unmodified native mRNA to alter mRNA sequences and optimize codons through its RNActive platform to improve mRNA stability and immunogenicity.\n\n## Production process of mRNA vaccine [...] In subsequent research, it was found that mRNA can play a role similar to vaccines to achieve the purpose of treatment, after entering the 21st century, mRNA synthesis technology, modification technology and delivery technology have been further developed, compared with traditional vaccines, mRNA vaccines have the advantages of safer, higher efficiency and better immunogenicity, and will not insert gene mutations, can be degraded by normal cells, and can also change its half-life through"
+      }
+    ],
+    "audio_url": null
+  },
+  {
+    "mode": "explain",
+    "source_type": "text",
+    "source_label": "Pasted text",
+    "title": "Why people with little skill think they're experts",
+    "tags": [
+      "cognitive bias",
+      "self-awareness",
+      "metacognition",
+      "overconfidence",
+      "learning",
+      "psychology"
+    ],
+    "summary": "The Dunning-Kruger effect is a cognitive bias where people with low skill in a domain tend to overestimate their abilities, while highly skilled people often underestimate theirs. This happens because poor performers lack the metacognitive skills to recognize their own mistakes and limitations.",
+    "explanation_sections": {
+      "mental_model": "Imagine you're learning to cook. At first, you don't know what a good meal should taste like, so you think your burnt pancakes are delicious. As you learn more, you start to notice the flaws. The less you know, the more confident you feel — not because you're better, but because you can't see your own mistakes.",
+      "deep_dive": "The Dunning-Kruger effect was first identified in 1999 by psychologists David Dunning and Justin Kruger through experiments where participants took tests on humor, grammar, and logic. After completing the tests, they estimated how they ranked compared to others. The results showed that those who scored in the lowest quartile consistently overestimated their performance — for example, scoring in the 12th percentile but thinking they were in the 62nd. In contrast, top performers (in the 86th percentile) thought they were only in the 70th. This gap between actual and perceived ability is explained by a 'dual burden': low performers lack both skill and the ability to recognize their lack of skill. This metacognitive deficit prevents them from seeing their errors, leading to overconfidence. High performers, on the other hand, often assume tasks they find easy are easy for others, leading to underestimation of their own skill [1, 2, 9].",
+      "nuances_and_misconceptions": "The effect is often misunderstood as meaning that incompetent people think they're geniuses. In reality, they overestimate their performance, but not to extreme levels — they're just more confident than they should be. Some researchers argue the original findings may be partly due to statistical artifacts like regression to the mean and the 'better-than-average' effect, especially when using quartile-based comparisons [9, 11, 14]. However, newer studies using advanced statistical methods still find evidence of the effect in some domains, though not consistently in others like creativity [14]. The core idea — that low performers struggle to recognize their own incompetence — remains widely supported, even if the exact shape of the effect is debated.",
+      "curiosity_prompt": "If the Dunning-Kruger effect is partly a statistical artifact, how can we design better tests to measure self-assessment without being misled by data patterns?"
+    },
+    "verification_report": null,
+    "citations": [
+      {
+        "id": 1,
+        "title": "Dunning–Kruger effect",
+        "url": "https://en.wikipedia.org/wiki/Dunning%E2%80%93Kruger_effect",
+        "domain": "en.wikipedia.org",
+        "snippet": "The Dunning–Kruger effect is a cognitive bias that describes the systematic tendency of people with low ability in a specific area to give overly positive assessments of their ability. The term may also refer to the tendency of high performers to underestimate their skills. The effect was formalized and empirically studied by the psychologists David Dunning and Justin Kruger in 1999. In popular culture, the Dunning–Kruger effect is sometimes misunderstood as claiming that people with low [...] termed the \"dual-burden\" account, since low performers are affected by two burdens: they lack a skill and they are unaware of this deficiency. Other definitions focus on the tendency to overestimate one's ability and see the relation to metacognition as a possible explanation that is not part of the definition. This contrast is relevant since the metacognitive explanation is controversial. Many criticisms of the Dunning–Kruger effect target this explanation but accept the empirical findings [...] Some researchers include a metacognitive component in their definition. In this view, the Dunning–Kruger effect is the thesis that those who are incompetent in a given area tend to be ignorant of their incompetence; they lack the metacognitive ability to become aware of their incompetence. As incompetence often includes being unable to tell the difference between competence and incompetence, it is difficult for the incompetent to recognize their incompetence. This is sometimes termed the"
+      },
+      {
+        "id": 2,
+        "title": "The Dunning-Kruger Effect (Explained in 3 Minutes)",
+        "url": "https://www.youtube.com/watch?v=h6MYgs0kyzI",
+        "domain": "youtube.com",
+        "snippet": "The Dunning-Kruger Effect is a cognitive bias where individuals with low competence in a particular area overestimate their own abilities, while highly competent individuals may underestimate their relative expertise. This phenomenon, named after psychologists David Dunning and Justin Kruger, occurs because people lacking knowledge or skill are often unaware of the extent of their ignorance, leading to inflated self-assessments. Conversely, those who are highly skilled tend to have a more"
+      },
+      {
+        "id": 3,
+        "title": "Understanding Dunning-Kruger Effect",
+        "url": "https://www.numberanalytics.com/blog/dunning-kruger-effect-cognitive-science",
+        "domain": "numberanalytics.com",
+        "snippet": "## What is the Dunning-Kruger Effect?\n\n### Definition and Explanation\n\nThe Dunning-Kruger effect is a cognitive bias that occurs when individuals who lack knowledge or skills in a particular area tend to overestimate their own abilities and performance. This is often because they are unable to recognize their own mistakes or lack of knowledge, and therefore, they believe they are more competent than they actually are.\n\n### Historical Context and Background [...] The Dunning-Kruger effect is a psychological phenomenon where individuals overestimate their abilities or knowledge in a particular domain due to a lack of actual knowledge or skill. This effect is named after the psychologists David Dunning and Justin Kruger, who first identified and studied the phenomenon in 1999. In this article, we will explore the Dunning-Kruger effect in depth, including its definition, causes, consequences, and strategies for mitigating it. [...] ## FAQ\n\n### What is the Dunning-Kruger effect?\n\nThe Dunning-Kruger effect is a psychological phenomenon where individuals overestimate their abilities or knowledge in a particular domain due to a lack of actual knowledge or skill.\n\n### Who identified the Dunning-Kruger effect?\n\nThe Dunning-Kruger effect was identified by psychologists David Dunning and Justin Kruger in a 1999 study.\n\n### What are the consequences of the Dunning-Kruger effect?"
+      },
+      {
+        "id": 4,
+        "title": "Medium",
+        "url": "https://medium.com/@alfafaatihah/understanding-the-dunning-kruger-effect-definition-causes-and-how-to-overcome-it-4a9da70b0dd8",
+        "domain": "medium.com",
+        "snippet": "## Definition\n\nThe Dunning-Kruger Effect is a cognitive bias in which individuals with low competence in a certain field tend to overestimate their abilities, while those with high competence actually underestimate themselves.\n\nThis phenomenon was first identified by David Dunning and Justin Kruger, two psychologists from Cornell University, in 1999."
+      },
+      {
+        "id": 5,
+        "title": "Dunning-Kruger Effect: Causes, Examples, and Impact",
+        "url": "https://www.webmd.com/mental-health/dunning-kruger-effect-what-to-know",
+        "domain": "webmd.com",
+        "snippet": "## What Is the Dunning-Kruger Effect?\n\nThe Dunning-Kruger effect happens when someone who isn't especially knowledgeable in a particular area overestimates how much they know or how good they are at an activity.\n\nThis faulty perception is a type of what psychologists call cognitive bias.\n\nThe Dunning-Kruger effect was named after two Cornell University psychologists, David Dunning, PhD, and Justin Kruger, PhD. They coined the term in a paper on their observations of this behavior in 1999."
+      },
+      {
+        "id": 6,
+        "title": "https://psychologyfanatic.com/dunning-kruger-effect/",
+        "url": "https://psychologyfanatic.com/dunning-kruger-effect",
+        "domain": "psychologyfanatic.com",
+        "snippet": "The Dunning-Kruger effect is a cognitive bias in which individuals with low ability at a task overestimate their own ability. This occurs due to a lack of self-awareness about one’s limitations, leading to an inflated sense of competence. On the other hand, individuals with high ability at a task may underestimate their own competence, assuming that tasks that are easy for them are also easy for others. This effect has implications in various areas such as decision-making, problem-solving, and [...] ## Understanding the Dunning-Kruger Effect\n\nThe Dunning-Kruger Effect is a cognitive bias in which individuals with low ability at a task overestimate their own capability. This phenomenon, first described by social psychologists David Dunning and Justin Kruger, suggests that people who lack knowledge or expertise in a particular area are often unable to recognize their own incompetence. This can lead to overconfidence and a lack of insight into one’s own limitations."
+      },
+      {
+        "id": 7,
+        "title": "Dunning Kruger Effect: The psychology behind why we think we can do things that we are not ready for!",
+        "url": "https://newristics.com/dunning-kruger-effect-and-its-applications-in-life-sciences.php",
+        "domain": "newristics.com",
+        "snippet": "The Dunning Kruger Effect definition is a cognitive bias that leads people to over or underestimate their abilities compared to their actual skill set. It explains the gap between one’s confidence and competence and sheds light on how some people can be irrationally overconfident while others can be irrationally humble. [...] Dunning Kruger Effect is based on a bimodal relationship between one’s confidence and competence (Figure below). On one extreme, we can feel very confident about a certain type of task or activity even when we have little to no competence in it. On the other extreme, sometimes we can doubt our abilities even though we have actually gained significant skills and competence. [...] As a result of Optimism Bias, we can sometimes think that we will perform/fare better at a task than others even though there is no evidence to suggest so. Other times, we expect to perform better in the future than we have in the past or perform better than the average. Optimism Bias accounts for an important foundation of the Dunning Kruger Effect."
+      },
+      {
+        "id": 8,
+        "title": "https://psychology-spot.com/dunning-kruger-effect/",
+        "url": "https://psychology-spot.com/dunning-kruger-effect",
+        "domain": "psychology-spot.com",
+        "snippet": "The Dunning-Kruger effect can be summed up in one sentence: the less we know, the more we think we know. It is a cognitive bias with what people with fewer skills, abilities and knowledge tend to overstate those same abilities and knowledge. As a result, they tend to become ultracrepidarian; people who express opinions about everything they hear without knowing anything, but they think they know a lot more than the others."
+      },
+      {
+        "id": 9,
+        "title": "People with the least competence in a given subject consistently rate themselves as the most competent — a phenomenon called the Dunning-Kruger effect, identified by Cornell psychologists in 1999 — in research that can quietly explain why the most confidently wrong people in any room are often the ones who know the least",
+        "url": "https://spacedaily.com/d-people-with-the-least-competence-in-a-given-subject-consistently-rate-themselves-as-the-most-competent-a-phenomenon-called-the-dunning-kruger-effect-identified-by-cornell-psychologists-in-1",
+        "domain": "spacedaily.com",
+        "snippet": "The argument is that the original Dunning-Kruger plot exhibits a phenomenon known as regression to the mean, combined with autocorrelation introduced by plotting test-score percentile against test-score quartile. When Gignac and Zajenkowski reanalysed self-assessment data using continuous-variable methods rather than quartile-based comparisons, they found that the effect substantially shrank — the relationship between actual ability and self-assessed ability was approximately linear, with a [...] rated themselves at about the 70th percentile. Both groups rated themselves above the 50th percentile, but the relationship to actual performance was opposite: bottom performers were dramatically overestimating themselves (estimated 62 vs. actual 12), while top performers were slightly underestimating themselves (estimated 70 vs. actual 86). The effect was not that incompetent people thought they were geniuses; it was that the metacognitive gap between perceived and actual ability was [...] a “dual burden”: limited competence both produces errors and prevents the person from recognising those errors. The top performers, by contrast, showed the opposite pattern in the original data — they tended to slightly underestimate themselves, because they assumed (incorrectly) that tasks they found easy were also easy for others."
+      },
+      {
+        "id": 10,
+        "title": "Dunning-Kruger Effect | FunBlocks AI",
+        "url": "https://www.funblocks.net/thinking-matters/classic-mental-models/dunning-kruger-effect",
+        "domain": "funblocks.net",
+        "snippet": "Simply put, the Dunning-Kruger Effect is a cognitive bias where individuals with low competence in a particular skill or domain tend to overestimate their ability. Conversely, highly competent individuals often underestimate their ability, assuming that tasks easy for them are also easy for others. It's a double-edged sword of perception, highlighting the gap between subjective confidence and objective competence. This effect isn't about intelligence; it's about the intersection of knowledge, [...] - What it is: A cognitive bias where low competence leads to overconfidence, and high competence leads to underconfidence\n- Core principle: Metacognitive deficit — the same lack of skill that causes poor performance also prevents recognizing that poor performance\n- When to use: When evaluating your own abilities, hiring employees, giving feedback, or assessing claims of expertise\n- Main benefit: Recognizing this bias helps cultivate humility, seek feedback, and pursue continuous learning"
+      },
+      {
+        "id": 11,
+        "title": "Dunning-Kruger Effect: What the Research Shows",
+        "url": "https://www.morso.app/blog/dunning-kruger-effect-explained",
+        "domain": "morso.app",
+        "snippet": "Nuhfer and colleagues (2016) used simulated random variables to show that noise alone can produce graphs like the original figure, as described by Magnus and Peresetsky (2022). Gignac and Zajenkowski (2020) titled their paper \"The Dunning-Kruger effect is (mostly) a statistical artefact\". Magnus and Peresetsky concluded there is \"no need for a psychological explanation\". [...] ## What Is the Dunning-Kruger Effect?\n\nIt is the tendency for people with low skill at a task to overestimate how well they did on it. Psychologists David Dunning and Justin Kruger tested it in four studies with Cornell University undergraduates, using tests of humor, grammar and logical reasoning. The studies had 65, 45, 84 and 140 participants (Kruger and Dunning, 1999). [...] That kind of study exists. Sanchez and Dunning (2018) followed beginners across six studies as they learned two different probabilistic tasks. Participants did not start out overconfident. After roughly 9 to 14 learning trials, their confidence rose well past their accuracy, a pattern the authors named the \"beginner's bubble\". Then confidence leveled off while accuracy kept climbing, though in those studies accuracy never caught up with confidence."
+      },
+      {
+        "id": 12,
+        "title": "Study Report: Is the Dunning-Kruger Effect real?",
+        "url": "https://www.clearerthinking.org/post/is-the-dunning-kruger-effect-real-or-are-unskilled-people-more-rational-than-it-seems",
+        "domain": "clearerthinking.org",
+        "snippet": "We've now seen the same phenomena across three different studies: the original Dunning-Kruger work, our own study on IQ scores, and a study on physical attractiveness. In all cases, there is a \"Better-Than-Average\" effect where people overestimate themselves a bit, on average. Additionally, in all cases, those with the higher measured scores rate themselves as higher than those with the lowest measured sores - but not by much! In other words, people's self-assessed ability seems to go up only [...] In their original work, Kruger and Dunning ran four different studies where participants had to complete a test on different domains (humor, logic, and grammar) and estimate how well they did compared to other people similar to them. Participants who were less skilled tended to substantially overestimate their performance - the famous finding that now bears the authors' names. [...] performance. Their studies also showed that high performers underestimate their skill level, which they suggest is caused by the false-consensus effect - where individuals believe their own traits, beliefs, and behaviors are more common in the general population than they actually are. Over the years, numerous studies have demonstrated empirical results similar to the findings that initially led to Kruger and Dunning's conclusions. However, there is growing literature challenging the existence"
+      },
+      {
+        "id": 13,
+        "title": "Neural correlates of the Dunning-Kruger effect",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7920517",
+        "domain": "pmc.ncbi.nlm.nih.gov",
+        "snippet": "from studies of the criminal justice system, where eye-witness testimony of memory has been found to be notoriously unreliable, and laboratory studies find that participants over-estimate their memory accuracy (Heaton-Armstrong, Shepherd, Gudjonsson, & Wolchover, 2006; Loftus, 1975; Loftus & Zanni, 1975; Nadel & Sinnott-Armstrong, 2012; Pena, Klemfuss, Loftus, & Mindthoff, 2017; Schacter & Loftus, 2013). Together, these converging results demonstrate a link that may inherently exist between the [...] In 1999, the study of perceived abilities compared to others was further characterized by social psychologists David Dunning and Justin Kruger. In their landmark paper, Dunning and Kruger conducted several studies showing that bottom performers on a test of humour judgements, logical reasoning and grammar abilities over-estimated their performance percentile and that, conversely, top performers under-estimated their performance percentile. The DKE is thus a psychological phenomenon in which a"
+      },
+      {
+        "id": 14,
+        "title": "No strong support for a Dunning–Kruger effect in creativity: analyses of self-assessment in absolute and relative terms",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11126607",
+        "domain": "pmc.ncbi.nlm.nih.gov",
+        "snippet": "could be a statistical artifact caused by the better-than-average effect and by regression toward the mean. Therefore, we examined the Dunning–Kruger effect in the context of creative thinking performance (i.e., divergent thinking ability) across two studies (Study 1: N = 425; Study 2: N = 317) and applied the classical quartile-based analysis as well as newly recommended, advanced statistical approaches: the Glejser test of heteroscedasticity and nonlinear quadratic regression. We found that [...] Classical analyses showed support for Dunning–Kruger effects in all four conditions and across both studies. The relevant interaction between measure and quartile was significant in all ANOVAs (see Table 2). Pairwise comparisons also showed a pattern indicative of a Dunning–Kruger effects (see Table 3 and Fig. 1): People in the lowest quartile overestimated themselves the most. In five out of eight analyses, the second quartile also showed significant albeit considerably lower overestimation. [...] The main aim of this work was to test whether there is a Dunning–Kruger effect in creativity, as assessed by divergent thinking performance, and whether observation of this effect depends on the employed statistical methods including the classical quartile analysis as well as the Glejser test of heteroscedasticity and nonlinear (quadratic) regression. To this end, we conducted two independent studies. In the first study, we expected to confirm the Dunning–Kruger effect when using the classical"
+      }
+    ],
+    "audio_url": null
+  },
+  {
+    "mode": "verify",
+    "source_type": "text",
+    "source_label": "Pasted text",
+    "title": "The Great Wall of China: Visibility from Space",
+    "tags": [
+      "space",
+      "myth",
+      "astronomy",
+      "engineering",
+      "fact-checking",
+      "astronauts"
+    ],
+    "summary": "The claim that the Great Wall of China is visible from space with the naked eye is widely believed but scientifically inaccurate. Multiple sources, including NASA, astronauts, and scientific experts, confirm that the wall's narrow width and natural camouflage make it invisible to the unaided human eye from low Earth orbit. While photographs can capture it with magnification, it is not discernible without technological assistance.",
+    "explanation_sections": null,
+    "verification_report": {
+      "overall_verdict": "MISLEADING",
+      "confidence_note": "The sources consistently refute the claim, but the myth persists due to historical and educational repetition. The evidence is strong and unanimous in rejecting visibility with the naked eye.",
+      "claims": [
+        {
+          "claim": "The Great Wall of China is visible from space with the naked eye.",
+          "verdict": "MISLEADING",
+          "explanation": "The Great Wall is too narrow (5-9 meters wide) and blends into the natural terrain, making it invisible to the unaided human eye from low Earth orbit. Multiple astronauts, including Yang Liwei and Chris Hadfield, have confirmed this. NASA and scientific experts also state it is not visible without magnification. The claim is a persistent myth, despite being debunked.",
+          "citation_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      ],
+      "missing_context": "The exact altitude at which visibility becomes impossible is not quantified across all sources, though most agree that even at 400 km (ISS altitude), the wall remains invisible to the naked eye. The myth's origin in 18th-century speculation is noted, but no detailed analysis of how it became entrenched in education is provided."
+    },
+    "citations": [
+      {
+        "id": 1,
+        "title": "What makes the Great Wall of China the only man-made object visible from space? | Science Questions with Surprising Answers",
+        "url": "https://www.wtamu.edu/~cbaird/sq/2012/12/11/what-makes-the-great-wall-of-china-the-only-man-made-object-visible-from-space",
+        "domain": "wtamu.edu",
+        "snippet": "The Great Wall of China is not visible to the naked eye from space, even in low-earth orbit, according to NASA. Even though the wall is very long, it is also very thin, making it essentially invisible. In fact, no man-made objects are visible from space by the naked eye, according to astronauts. The earth is a very big place and human-sized objects are miniscule by comparison. With the help of zoom lenses, cameras in space can see much finer detail than human eyes. However, due to its thinness,"
+      },
+      {
+        "id": 2,
+        "title": "chris hadfield great wall visible from space unaided eye",
+        "url": "https://www.instagram.com/popular/chris-hadfield-great-wall-visible-from-space-unaided-eye",
+        "domain": "instagram.com",
+        "snippet": "Fun fact: The Great Wall of China is not visible from space with the naked eye—despite what generations of textbooks have claimed. This enduring myth was actually debunked by China's own first astronaut, Yang Liwei, who reported in 2003 that he couldn't see it at all from orbit. The wall is simply too narrow (only 5-7 meters wide in most places) and blends too perfectly with the natural terrain to be distinguished from low Earth orbit without powerful magnification. What astronauts can see from [...] Fun fact: The Great Wall of China is not visible from space with the naked eye—despite what generations of textbooks have claimed. This enduring myth was actually debunked by China's own first astronaut, Yang Liwei, who reported in 2003 that he couldn't see it at all from orbit. The wall is simply too narrow (only 5-7 meters wide in most places) and blends too perfectly with the natural terrain to be distinguished from low Earth orbit without powerful magnification. What astronauts can see from"
+      },
+      {
+        "id": 3,
+        "title": "Impossible For Great Wall To Be Visible With Naked Eye From From Space",
+        "url": "https://www.space-travel.com/reports/Impossible_For_Great_Wall_To_Be_Visible_With_Naked_Eye_From_From_Space_999.html",
+        "domain": "space-travel.com",
+        "snippet": "\"The Great Wall contains some sections that are approximately 10 meters wide. But a 10-meter-wide object can only be seen with a naked eye from a maximum distance of 36 kilometers in extremely good weather conditions,\" Jiang Xiaoguang told Xinhua. \"The distance of 36 km is well below the widely-acknowledged distance of space from the earth, which is at least 100 km,\" he said. \"Therefore the Great Wall is indeed invisible from space with the human eye.\" [...] In March, 2004, U.S. astronaut Gene Cernan, the last man to walk on the moon as commander of the Apollo 17 mission, told a Singapore newspaper during an interview that \"in Earth's orbit at a height of 160 to 320 km, the Great Wall of China is indeed visible to the naked eye\".\n\nHowever, during China's first manned spaceflight in 2003, Yang Liwei, China's first astronaut, confirmed that he did not see the Great Wall while in orbit.\n\nWritten by\n\n### Space Travel Editorial Team"
+      },
+      {
+        "id": 4,
+        "title": "Is the Great Wall of China Visible From Space? Real Answer - Nibble Blog",
+        "url": "https://nibble-app.com/blog/is-the-great-wall-of-china-visible-from-space",
+        "domain": "nibble-app.com",
+        "snippet": "| Object | Visible from low Earth orbit? | Why |\n---\n| Great Wall of China | No, with the naked eye | Narrow width, low contrast with surrounding terrain |\n| Roads and airport runways | Yes | High contrast, long straight lines |\n| Urban areas, daytime | Yes | Size and density create a visible footprint |\n| City lights, nighttime | Yes | Strong contrast against a dark background |\n| Great Pyramid of Giza | Borderline | Shadow contrast at low sun angles | [...] - Can you see the Great Wall of China from space? Not with the naked eye.\n- Its width tops out around 9 meters, too narrow to register from orbit.\n- Stone and packed earth blend into the terrain near places like Inner Mongolia.\n- Photos from the ISS only work with serious magnification, not human eyesight.\n- Astronauts Yang Liwei and Leroy Chiao reported difficulty spotting it without visual aids.\n\nKeep reading to see why size alone doesn't guarantee visibility from orbit. [...] Parts of the Great Wall may be photographed from the ISS with suitable camera equipment, but that is different from seeing it with the naked eye. In 2004, astronaut Leroy Chiao photographed a section using a zoom lens. The wall's narrow width and low contrast make it difficult to identify without magnification.\n\n### Why do people say the Great Wall of China can be seen from space?"
+      },
+      {
+        "id": 5,
+        "title": "Great Wall of China Visible From Space? Truth – AOP3D Tech",
+        "url": "https://aop3d.com/blogs/aop3d-debunks-everything/aop3debunks-great-wall-from-space-no",
+        "domain": "aop3d.com",
+        "snippet": "- Too narrow: at roughly 5 to 9 metres wide, the wall is far below what the human eye can pick out from the International Space Station, about 400 km up.\n- Too camouflaged: it is built from local stone and earth, so its colour blends into the mountains it crosses instead of standing out against them.\n- NASA’s verdict: NASA states the wall “generally isn’t” visible to the unaided eye in low Earth orbit — and certainly isn’t visible from the Moon. [...] You cannot see the Great Wall of China from space with the naked eye — not reliably from orbit, and not at all from the Moon. It is a masterpiece of length built at a width your eyes simply cannot resolve from hundreds of kilometres away.\n\nThat does not shrink the wall one bit. It just means its real superpower was never being seen from space — it was being built, section by section, across mountains, by hand.\n\nDid you learn this one in school, or spot it in a trivia game first? [...] Chris Hadfield, ISSSaid the wall is not visible to the naked eye from orbit — too narrow, and it follows the natural contours\n\nWhat cameras CAN doZoom lenses and radar can capture it — that is instruments seeing it, not the naked eye\n\n### 3 · The Real Story\n\nHere is the giveaway: this myth is older than spaceflight by about two centuries. In 1754, English antiquarian William Stukeley speculated the wall might be discerned from the Moon — a guess made long before anyone could test it."
+      }
+    ],
+    "audio_url": null
+  },
+  {
+    "mode": "verify",
+    "source_type": "text",
+    "source_label": "Pasted text",
+    "title": "Debunking the 10% Brain Myth",
+    "tags": [
+      "neuroscience",
+      "mythbusting",
+      "brain function",
+      "science facts"
+    ],
+    "summary": "The claim that humans only use 10% of their brains is a widely circulated myth. Scientific evidence from brain imaging techniques like fMRI and PET scans shows that nearly all parts of the brain are active and serve specific functions. While not all regions are active simultaneously, the brain is used extensively throughout the day, even during rest or sleep. The idea that 90% of the brain is unused is false and unsupported by modern neuroscience.",
+    "explanation_sections": null,
+    "verification_report": {
+      "overall_verdict": "MISLEADING",
+      "confidence_note": "The sources consistently and strongly refute the 10% brain myth using multiple lines of neuroscientific evidence, including brain imaging and functional studies. The consensus across all five sources is clear and unambiguous.",
+      "claims": [
+        {
+          "claim": "Humans only use 10% of their brains.",
+          "verdict": "MISLEADING",
+          "explanation": "The claim is false and misleading because it perpetuates a well-debunked myth. Evidence shows that humans use virtually all parts of their brain over the course of a day, with different regions active depending on the task. Even at rest, brain activity is widespread.",
+          "citation_ids": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      ],
+      "missing_context": "The sources do not explore why the myth persists in popular culture despite scientific consensus, nor do they detail how the myth may have originated in misinterpretations of early psychological theories."
+    },
+    "citations": [
+      {
+        "id": 1,
+        "title": "Is It True That Humans Only Use 10% of Their Brain’s Capacity?",
+        "url": "https://www.linkedin.com/pulse/true-humans-only-use-10-brains-capacity-dr-soha-emam-5mmkf",
+        "domain": "linkedin.com",
+        "snippet": "Neuroscientific research has thoroughly debunked the idea that we only use 10% of our brain. Brain scans using techniques like functional magnetic resonance imaging (fMRI) and positron emission tomography (PET) show that nearly every part of the brain has a known function. Even when we’re at rest or engaged in seemingly simple tasks, most regions of the brain exhibit some level of activity.\n\nHere are some key points from neuroscience that refute the 10% myth: [...] ### Conclusion\n\nThe myth that humans only use 10% of their brain is just that—a myth. Modern neuroscience shows that we use all parts of our brain, even if not all areas are active at the same time. While we may not have “hidden” brainpower waiting to be unlocked, the brain’s capacity for growth, adaptation, and learning is remarkable. By nurturing our brains through healthy habits, continuous learning, and mental challenges, we can reach our full potential—no myth required. [...] The \"10% myth\" has a murky history. It’s unclear exactly where it started, but some trace its origins back to the early 20th century. Psychologist and philosopher William James is often misquoted as saying humans only use a fraction of their brain's potential. Later, during the rise of popular psychology in the mid-1900s, this idea gained traction, appearing in books and media, often implying that if we could unlock the remaining 90%, we’d be capable of extraordinary feats like telekinesis or"
+      },
+      {
+        "id": 2,
+        "title": "Humans Only Use a Small Part of Their Brain - Fact or Myth?",
+        "url": "https://factmyth.com/factoids/humans-only-use-a-small-part-of-their-brain",
+        "domain": "factmyth.com",
+        "snippet": "There is a common misconception that humans only use 10% of their brain and that the other 90% contains untapped potential. This is a myth. Throughout an average day, evidence suggests humans use most of, if not all of their brains, just as they use most, if not all their muscles, over the course of a day. At certain points in the day parts of the brain may be less active, and some tasks may only require some areas of the brain in order to perform them.[\\[1\\]](#references) [...] ## How Much of Our Brain Do We Use?\n\nEvidence suggests that humans use virtually every part of their brain on a daily basis. Some areas function more than others at any given time, but every part of the human brain has a function. People used to think the brain contained “silent areas”, and some speculated that it was full of untapped potential. Today we know the idea that “we only use 10% of our brain is a myth”, in a given day a person can use up to 100% of their brain. [...] - Every part of a healthy human brain has a function (i.e. there are no “silent areas”).\n- A normal human uses nearly 100%, not 10% of their brain on a daily basis. This is true even during sleep.\n- Some tasks require only a small part of the brain to be used. For instance a simple task may use 10% – 20% of the brain.\n- A human with damage to even small part of their brain may lose important functions."
+      },
+      {
+        "id": 3,
+        "title": "Myth!! You only use 10% of your brain! Not true!",
+        "url": "https://www.youtube.com/watch?v=pHwzhxhogF8",
+        "domain": "youtube.com",
+        "snippet": "# Myth!! You only use 10% of your brain! Not true!\n\nThe notion that humans only use 10% of their brains is a myth that has been debunked by scientific research. Humans use virtually all parts of their brains, even though not every area is active at the same time. Brain imaging studies have shown that different tasks and activities engage various regions of the brain, and over the course of a day, people utilize a significant portion of their brain capacity. [...] Despite the popular myth that people only use 10% of their brain, research has shown that our brains are highly active and constantly working, even when we are resting or sleeping. At any given moment, various regions of the brain are processing different types of information and coordinating numerous functions. The idea that we could somehow \"unlock\" untapped potential by using a larger percentage of our brains is based on a misunderstanding of how the brain functions."
+      },
+      {
+        "id": 4,
+        "title": "Mythbusters: Humans only use 10% of their brain | Prezi",
+        "url": "https://prezi.com/huxudv4adufx/mythbusters-humans-only-use-10-of-their-brain",
+        "domain": "prezi.com",
+        "snippet": "With research showing that the myth of using only 10% of our brains came from psychics and just purely not understanding exactly how the incredible functions of our brain work. Scientific proof shows us from studies done on human brain function that our brain is constantly firing neurons and working to control our body 24 hours a day, 7 days a week. Even if we are just sitting down or walking to the train, we might not think we are doing much but at the end of a day our brain as been well used. [...] More research shown by neurologist Barry Gordon at Johns Hopkins School of Medicine in Baltimore shows again that the brain is fully used in a 24 hour period depending on the tasks. The average human brain weighs about 3lbs and a lot of that accounts for the cerebrum, which we know is the largest portion of our brains. This part of our brain accounts for higher functioning such as motor function and coordination. The brain is constantly firing neurons to communicate with other parts of the body [...] Science Says So!\n\nIs this Myth Busted?\n\n\"No rest for this brain!\"\n\nSo do we only use 10% of our brains? Dr. Barry Beyerstein explains the scientific reasons why this myth is not accurate in his book \"Mind Myths: Exploring Everyday Mysteries of the Mind.\"\n\nPET scans and MRIs have shown that a lot of the human brain is not resting during most activities. It's true that we may only use certain parts to perform an activity but during the course of a day you certainly use most of your brain."
+      },
+      {
+        "id": 5,
+        "title": "Ten-percent-of-the-brain myth",
+        "url": "https://en.wikipedia.org/wiki/Ten-percent-of-the-brain_myth",
+        "domain": "en.wikipedia.org",
+        "snippet": "# Ten-percent-of-the-brain myth\n\nMyth regarding human brain usage\n\nHuman brain and skull\n\nThe ten-percent-of-the-brain myth states that humans generally use only one-tenth (or some other small fraction) of their brains. It has been misattributed to many famous scientists and historical figures, notably Albert Einstein. By extrapolation, it is suggested that a person may 'harness' or 'unlock' this unused potential and increase their intelligence."
+      }
+    ],
+    "audio_url": null
+  }
+]
