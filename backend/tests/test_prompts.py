@@ -91,3 +91,10 @@ def test_schemas_match_card_draft_fields():
     report = prompts.JUDGMENT_SCHEMA["properties"]["verification_report"]["properties"]
     assert set(report) == {"overall_verdict", "confidence_note", "claims", "missing_context"}
     assert set(report["claims"]["items"]["properties"]) == {"claim", "verdict", "explanation", "citation_ids"}
+
+
+def test_judgment_prompt_states_verdict_semantics():
+    system, _, _, _ = prompts.build_verify_judgment_prompt("s", ["claim one"], EVIDENCE)
+    assert "rates how accurate the CLAIM is" in system
+    assert "never how well the checking went" in system
+    assert "must not be better than the claims support" in system

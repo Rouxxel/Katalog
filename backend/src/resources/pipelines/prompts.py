@@ -238,7 +238,12 @@ def build_verify_judgment_prompt(
         "UNVERIFIED (the evidence is insufficient). Use UNVERIFIED whenever the evidence is missing, "
         "off-topic or insufficient. Every verdict other than UNVERIFIED must list at least one "
         f"evidence number, and numbers must be between 1 and {count}; never invent one. "
-        "Also give an overall_verdict from the same five values, a confidence_note, a missing_context "
+        "A verdict rates how accurate the CLAIM is, never how well the checking went: VERIFIED means the "
+        "claim is true and well supported by the evidence; MISLEADING means the claim is false or misleading, "
+        "even if the evidence was easy to find. "
+        "Also give an overall_verdict from the same five values that summarizes the claims; it must not be "
+        "better than the claims support (use VERIFIED only when every claim is VERIFIED). Add a confidence_note, "
+        "a missing_context "
         "note describing what the sources could not settle, a title, two to six lowercase tags and a "
         "summary of two to three sentences.\n" + _UNTRUSTED_NOTICE
     )
