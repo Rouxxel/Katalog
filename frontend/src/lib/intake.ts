@@ -11,6 +11,8 @@ export interface IntakeInput {
   text: string;
   url: string;
   file: File | null;
+  /** True while the text is still the unedited voice transcript. */
+  voice?: boolean;
 }
 
 export function isUrlTab(tab: IntakeTab): boolean {
@@ -67,7 +69,10 @@ export function buildIntakeRequest(
     case "text": {
       const result = validateText(input.text);
       if (!result.ok) return result;
-      return { ok: true, value: { kind: "json", mode, source_type: "text", content: result.value } };
+      return {
+        ok: true,
+        value: { kind: "json", mode, source_type: input.voice ? "voice" : "text", content: result.value },
+      };
     }
     case "web":
     case "youtube": {
