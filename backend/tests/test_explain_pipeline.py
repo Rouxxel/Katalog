@@ -162,3 +162,9 @@ async def test_queries_are_capped_at_three(patched):
     await explain_pipeline.run(make_source(), lambda step: None)
     searched = [call[1] for call in patched.calls if call[0] == "search"]
     assert searched == ["q1", "q2", "q3"]
+
+
+async def test_lowercase_title_is_capitalized(patched):
+    patched.synthesis = synthesis(title="how mRNA vaccines teach your body")
+    draft = await explain_pipeline.run(make_source(), [].append)
+    assert draft.title == "How mRNA vaccines teach your body"

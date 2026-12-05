@@ -71,3 +71,44 @@ def test_input_is_not_mutated():
     assert [c.model_dump() for c in citations] == before_citations
     assert result is not report
     assert result.claims is not report.claims
+
+
+def test_single_claim_overall_matches_claim_verdict():
+    result = verdict_guard.apply(_report([_claim("MISLEADING", [1])], overall="VERIFIED"), [_citation(1)])
+    assert result.overall_verdict == "MISLEADING"
+
+
+def test_overall_verified_with_a_disputed_claim_becomes_mostly_accurate():
+    claims = [_claim("VERIFIED", [1]), _claim("VERIFIED", [1]), _claim("DISPUTED", [1])]
+    result = verdict_guard.apply(_report(claims, overall="VERIFIED"), [_citation(1)])
+    assert result.overall_verdict == "MOSTLY_ACCURATE"
+
+
+def test_all_verified_keeps_overall_verified():
+    claims = [_claim("VERIFIED", [1]), _claim("VERIFIED", [1])]
+    result = verdict_guard.apply(_report(claims, overall="VERIFIED"), [_citation(1)])
+    assert result.overall_verdict == "VERIFIED"
+
+
+def test_unverified_claims_are_ignored_when_checking_verified_overall():
+    claims = [_claim("VERIFIED", [1]), _claim("VERIFIED", [9])]
+    result = verdict_guard.apply(_report(claims, overall="VERIFIED"), [_citation(1)])
+    assert result.overall_verdict == "VERIFIED"
+
+
+def test_disputed_and_misleading_tie_goes_to_the_worse_verdict():
+    claims = [_claim("DISPUTED", [1]), _claim("MISLEADING", [1])]
+    result = verdict_guard.apply(_report(claims, overall="MOSTLY_ACCURATE"), [_citation(1)])
+    assert result.overall_verdict == "MISLEADING"
+
+
+def test_most_common_claim_verdict_wins_when_no_claim_is_positive():
+    claims = [_claim("DISPUTED", [1]), _claim("DISPUTED", [1]), _claim("MISLEADING", [1])]
+    result = verdict_guard.apply(_report(claims, overall="VERIFIED"), [_citation(1)])
+    assert result.overall_verdict == "DISPUTED"
+
+
+def test_negative_overall_is_left_alone_when_claims_are_mixed():
+    claims = [_claim("VERIFIED", [1]), _claim("MISLEADING", [1])]
+    result = verdict_guard.apply(_report(claims, overall="DISPUTED"), [_citation(1)])
+    assert result.overall_verdict == "DISPUTED"

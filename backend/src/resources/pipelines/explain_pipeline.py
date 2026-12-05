@@ -89,6 +89,12 @@ def _clean_tags(raw: Any, topic: str) -> list[str]:
     return tags
 
 
+def _capitalize_first(text: str) -> str:
+    """Upper-case the first letter and leave the rest of the casing as the model wrote it."""
+    stripped = text.lstrip()
+    return stripped[:1].upper() + stripped[1:]
+
+
 async def run(source: ExtractedSource, report_step: ReportStep) -> LibraryCardDraft:
     """Build an explain-mode card draft for ``source``.
 
@@ -126,7 +132,7 @@ async def run(source: ExtractedSource, report_step: ReportStep) -> LibraryCardDr
         mode="explain",
         source_type=source.source_type,
         source_label=source.label,
-        title=_strip_unknown_markers(str(draft.get("title", "")), valid_ids),
+        title=_capitalize_first(_strip_unknown_markers(str(draft.get("title", "")), valid_ids)),
         tags=_clean_tags(draft.get("tags"), topic),
         summary=_strip_unknown_markers(str(draft.get("summary", "")), valid_ids),
         explanation_sections=sections,
