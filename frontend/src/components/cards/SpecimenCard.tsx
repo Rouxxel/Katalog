@@ -10,9 +10,11 @@ interface SpecimenCardProps {
   card: LibraryCard;
   onOpen: (card: LibraryCard) => void;
   isNew?: boolean;
+  /** Hide the listen button and the footer row it sits in; the pulled-book cover shows it only once the book is open. */
+  showAudio?: boolean;
 }
 
-export function SpecimenCard({ card, onOpen, isNew = false }: SpecimenCardProps) {
+export function SpecimenCard({ card, onOpen, isNew = false, showAudio = true }: SpecimenCardProps) {
   const classes = ["specimen-card", "specimen-card-body"];
   if (isNew) classes.push("card-enter");
 
@@ -67,12 +69,14 @@ export function SpecimenCard({ card, onOpen, isNew = false }: SpecimenCardProps)
           </div>
         )}
       </div>
-      <div className="specimen-footer">
-        <span className="specimen-hole-punch" aria-hidden="true" />
-        <div className="specimen-audio-slot" data-slot="audio">
-          <AudioPill card={card} />
+      {showAudio && (
+        <div className="specimen-footer">
+          <span className="specimen-hole-punch" aria-hidden="true" />
+          <div className="specimen-audio-slot" data-slot="audio">
+            <AudioPill card={card} />
+          </div>
         </div>
-      </div>
+      )}
     </article>
   );
 }
