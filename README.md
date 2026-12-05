@@ -8,9 +8,13 @@ Katalog turns what you read, watch and wonder about into a library of specimen c
 
 The library starts with 4 sample specimens (two explanations and two fact-checks), so every screen below can be explored right after the first start.
 
-![The catalogue: four sample cards shelved as book spines, with one pulled out to show its specimen-card cover](documentation/screenshots/01-library.png)
+![The landing page: hero with the reading-room photo and a link into the catalogue](documentation/screenshots/00-landing.png)
 
-*The library: sample specimen cards with call numbers, tags, verdict stamps and a narration pill.*
+*The landing page at `/`. The catalogue itself lives at `/app`.*
+
+![The card catalogue: cards shelved as book spines, with one pulled out to show its specimen-card cover](documentation/screenshots/01-library.png)
+
+*The card catalogue: filters by kind and source, search, and a pulled volume showing its cover.*
 
 ![The intake desk in Explain mode with a question typed into the text box](documentation/screenshots/02-intake-explain.png)
 
@@ -20,21 +24,29 @@ The library starts with 4 sample specimens (two explanations and two fact-checks
 
 *The intake desk in Verify mode.*
 
-![The progress view during a Verify job, with two steps done and "Consulting the archives" as the current step](documentation/screenshots/04-progress.png)
+![The progress view during a Verify job, with the first step done and claims being extracted](documentation/screenshots/04-progress.png)
 
-*Live progress while a Verify job runs: two steps done, the third in progress.*
+*Live progress streamed over server-sent events while a Verify job runs.*
 
-![An Explain card opened as a page-turning book, with its explanation sections and numbered citation badges](documentation/screenshots/05-explain-sheet.png)
+![An Explain card opened as a book, showing the deep dive with bold list items and citation badges](documentation/screenshots/05-explain-sheet.png)
 
-*An Explain specimen sheet with a mental model, a deep dive and numbered citations.*
+*An Explain card opened as a book. Markdown from the model (bold, lists) renders on the page.*
 
-![A Verify card opened as a book: the overall verdict on the left page and the claim audit with citation badges on the right](documentation/screenshots/06-verify-sheet.png)
+![A Verify card for an uploaded image of a viral post: overall verdict Misleading / False and the claim audit](documentation/screenshots/06-verify-sheet.png)
 
-*A Verify specimen sheet with the overall verdict stamp and a claim audit.*
+*A Verify card made from an uploaded screenshot of a viral post: overall verdict and claim-by-claim audit with citations.*
 
-![The intake desk with the microphone button for dictation](documentation/screenshots/07-audio-and-mic.png)
+![The YouTube tab with a link, an optional question in the note field and the microphone button](documentation/screenshots/07-audio-and-mic.png)
 
-*The microphone button for voice input and the narration pill on each card.*
+*Links, videos, documents and images accept an optional question or context, typed or dictated.*
+
+![The Image tab in Verify mode with viral-post.png attached and a question in the note field](documentation/screenshots/08-image-input.png)
+
+*Image input: the Nebius vision model reads the image and its visible text. SVG is rejected.*
+
+![A card exported as a PDF, open in the browser's PDF viewer](documentation/screenshots/09-pdf-export.png)
+
+*Any card can be exported as a PDF from the book toolbar.*
 
 ## Features
 
