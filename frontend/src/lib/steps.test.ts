@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { StepEvent } from "../api/types.ts";
 import { computeSteps, stepLabel } from "./steps.ts";
 
@@ -9,25 +9,64 @@ const VERIFY_KEYS = [
   "weighing_evidence",
   "binding_card",
 ];
+const EXPLAIN_KEYS = ["reading_source", "consulting_archives", "drafting_specimen", "binding_card"];
+const VERIFY_LABELS = [
+  "Reading the source",
+  "Extracting claims from the source",
+  "Consulting the archives",
+  "Weighing the evidence",
+  "Binding the specimen card",
+];
+const EXPLAIN_LABELS = [
+  "Reading the source",
+  "Consulting the archives",
+  "Drafting the specimen",
+  "Binding the specimen card",
+];
 
-function events(upTo: number, keys = VERIFY_KEYS): StepEvent[] {
-  return keys.slice(0, upTo + 1).map((key, index) => ({
-    index,
+/** Real server shape: index is 1-based. `position` is the 1-based step that just started. */
+function events(position: number, keys: string[] = VERIFY_KEYS): StepEvent[] {
+  return keys.slice(0, position).map((key, i) => ({
+    index: i + 1,
     total: keys.length,
     key,
     label: `server ${key}`,
   }));
 }
 
-describe("computeSteps", () => {
-  it("marks earlier steps done, the latest current and the rest pending", () => {
-    const rows = computeSteps("verify", events(2));
-    expect(rows.map((r) => r.state)).toEqual(["done", "done", "current", "pending", "pending"]);
-    expect(rows.map((r) => r.key)).toEqual(VERIFY_KEYS);
-    expect(rows[0].label).toBe("Reading the source");
-    expect(rows[2].label).toBe("Consulting the archives");
+describe("computeSteps with 1-based server events", () => {
+  it.each([1, 2, 3, 4, 5])("verify event %i makes that step current exactly once", (position) => {
+    const rows = computeSteps("verify", events(position));
+    expect(rows).toHaveLength(5);
+    expect(rows.map((r) => r.label)).toEqual(VERIFY_LABELS);
+    expect(rows.filter((r) => r.state === "current")).toHaveLength(1);
+    expect(rows[position - 1].state).toBe("current");
+    expect(rows.filter((r) => r.state === "done")).toHaveLength(position - 1);
+    expect(rows.slice(0, position - 1).every((r) => r.state === "done")).toBe(true);
+    expect(rows.slice(position).every((r) => r.state === "pending")).toBe(true);
   });
 
+  it.each([1, 2, 3, 4])("explain event %i makes that step current exactly once", (position) => {
+    const rows = computeSteps("explain", events(position, EXPLAIN_KEYS));
+    expect(rows).toHaveLength(4);
+    expect(rows.map((r) => r.label)).toEqual(EXPLAIN_LABELS);
+    expect(rows.filter((r) => r.state === "current")).toHaveLength(1);
+    expect(rows[position - 1].state).toBe("current");
+    expect(rows.filter((r) => r.state === "done")).toHaveLength(position - 1);
+  });
+
+  it("falls back to the 1-based index for an unknown key", () => {
+    const rows = computeSteps("verify", [
+      { index: 1, total: 5, key: "reading_source", label: "a" },
+      { index: 2, total: 5, key: "mystery_step", label: "Doing a mystery" },
+    ]);
+    expect(rows.map((r) => r.state)).toEqual(["done", "current", "pending", "pending", "pending"]);
+    expect(rows[1].label).toBe("Doing a mystery");
+    expect(rows.filter((r) => r.label === "Reading the source")).toHaveLength(1);
+  });
+});
+
+describe("computeSteps defaults", () => {
   it("shows the first step as current before any event arrives", () => {
     const rows = computeSteps("explain", []);
     expect(rows).toHaveLength(4);
@@ -36,25 +75,8 @@ describe("computeSteps", () => {
   });
 
   it("uses the server total when it differs from the default", () => {
-    const rows = computeSteps("explain", [
-      { index: 0, total: 6, key: "reading_source", label: "x" },
-    ]);
+    const rows = computeSteps("explain", [{ index: 1, total: 6, key: "reading_source", label: "x" }]);
     expect(rows).toHaveLength(6);
-  });
-
-  it("falls back to the server label for unknown keys", () => {
-    const rows = computeSteps("explain", [
-      { index: 0, total: 4, key: "reading_source", label: "Reading" },
-      { index: 1, total: 4, key: "mystery_step", label: "Doing a mystery" },
-    ]);
-    expect(rows[1].key).toBe("mystery_step");
-    expect(rows[1].label).toBe("Doing a mystery");
-    expect(rows[1].state).toBe("current");
-  });
-
-  it("marks every step done except the last when the final step starts", () => {
-    const rows = computeSteps("verify", events(4));
-    expect(rows.map((r) => r.state)).toEqual(["done", "done", "done", "done", "current"]);
   });
 });
 

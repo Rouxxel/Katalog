@@ -13,7 +13,7 @@ describe("IndexingProgress", () => {
     const { container } = render(
       <IndexingProgress
         mode="explain"
-        steps={[ev(0, "reading_source"), ev(1, "consulting_archives")]}
+        steps={[ev(1, "reading_source"), ev(2, "consulting_archives")]}
         error={null}
       />,
     );
@@ -37,7 +37,7 @@ describe("IndexingProgress", () => {
 
   it("renders the error and pauses the compass when error is set", () => {
     const { container } = render(
-      <IndexingProgress mode="explain" steps={[ev(0, "reading_source")]} error="Source unreachable" />,
+      <IndexingProgress mode="explain" steps={[ev(1, "reading_source")]} error="Source unreachable" />,
     );
     expect(screen.getByRole("alert").textContent).toContain("Source unreachable");
     const compass = container.querySelector(".indexing-compass");

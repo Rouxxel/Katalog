@@ -145,4 +145,27 @@ describe("SpecimenSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: /Moon phases/ }));
     expect(props.onOpenRelated).toHaveBeenCalledWith(other);
   });
+
+  it("clamps a long source snippet and expands it with the toggle", () => {
+    const longSnippet = "A long excerpt from the source. ".repeat(40);
+    const card = {
+      ...explainCard,
+      citations: [{ ...citations[0], snippet: longSnippet }, citations[1]],
+    };
+    const { container } = render(
+      <SpecimenSheet card={card} related={[]} onClose={vi.fn()} onOpenRelated={vi.fn()} />,
+    );
+    const snippet = container.querySelector("#source-1 .sheet-source-snippet");
+    expect(snippet?.classList.contains("sheet-source-snippet-clamped")).toBe(true);
+    expect(screen.getAllByRole("button", { name: "Show more" })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(snippet?.classList.contains("sheet-source-snippet-clamped")).toBe(false);
+    const toggle = screen.getByRole("button", { name: "Show less" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(toggle);
+    expect(snippet?.classList.contains("sheet-source-snippet-clamped")).toBe(true);
+    expect(screen.getByRole("button", { name: "Show more" })).toBeTruthy();
+  });
 });
