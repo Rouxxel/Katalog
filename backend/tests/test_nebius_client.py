@@ -1,0 +1,114 @@
+from types import SimpleNamespace
+
+import httpx
+import openai
+import pytest
+
+from src.resources.clients import nebius_client
+from src.resources.errors import UpstreamError
+
+FAKE_KEY = "nebius-test-key-1234567890"
+SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+
+
+def _response(content):
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+
+def _bad_request():
+    request = httpx.Request("POST", "https://example.invalid/v1/chat/completions")
+    return openai.BadRequestError("unsupported", response=httpx.Response(400, request=request), body=None)
+
+
+class FakeCompletions:
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.calls = []
+
+    async def create(self, **kwargs):
+        self.calls.append(kwargs)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return _response(outcome)
+
+
+@pytest.fixture
+def fake_sdk(monkeypatch):
+    monkeypatch.setenv("NEBIUS_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("NEBIUS_BASE_URL", "https://nebius.test/v1/")
+    monkeypatch.setenv("NEBIUS_MODEL", "test-model")
+    holder = SimpleNamespace(completions=None, init_kwargs=None)
+
+    def factory(**kwargs):
+        holder.init_kwargs = kwargs
+        return SimpleNamespace(chat=SimpleNamespace(completions=holder.completions))
+
+    monkeypatch.setattr(nebius_client, "AsyncOpenAI", factory)
+    return holder
+
+
+async def test_returns_valid_json(fake_sdk):
+    fake_sdk.completions = FakeCompletions(['{"ok": true}'])
+
+    result = await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert result == {"ok": True}
+    assert fake_sdk.init_kwargs == {"api_key": FAKE_KEY, "base_url": "https://nebius.test/v1/"}
+    call = fake_sdk.completions.calls[0]
+    assert call["model"] == "test-model"
+    assert call["response_format"]["type"] == "json_schema"
+    assert call["response_format"]["json_schema"]["name"] == "verdict"
+    assert call["response_format"]["json_schema"]["schema"] == SCHEMA
+
+
+async def test_retries_once_after_invalid_json(fake_sdk):
+    fake_sdk.completions = FakeCompletions(["not json", '{"ok": false}'])
+
+    result = await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert result == {"ok": False}
+    assert len(fake_sdk.completions.calls) == 2
+
+
+async def test_two_invalid_responses_raise_upstream_error(fake_sdk):
+    fake_sdk.completions = FakeCompletions(["nope", "[1, 2]"])
+
+    with pytest.raises(UpstreamError) as exc_info:
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert exc_info.value.service == "nebius"
+    assert len(fake_sdk.completions.calls) == 2
+
+
+async def test_falls_back_to_json_object_when_schema_rejected(fake_sdk):
+    fake_sdk.completions = FakeCompletions([_bad_request(), '{"ok": true}'])
+
+    result = await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert result == {"ok": True}
+    fallback = fake_sdk.completions.calls[1]
+    assert fallback["response_format"] == {"type": "json_object"}
+    assert "JSON schema" in fallback["messages"][0]["content"]
+
+
+async def test_sdk_failure_raises_upstream_error(fake_sdk):
+    request = httpx.Request("POST", "https://example.invalid/v1/chat/completions")
+    fake_sdk.completions = FakeCompletions([openai.APIConnectionError(request=request)])
+
+    with pytest.raises(UpstreamError) as exc_info:
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert exc_info.value.service == "nebius"
+
+
+async def test_missing_key_raises_without_leaking_values(monkeypatch):
+    monkeypatch.setenv("NEBIUS_API_KEY", "")
+    monkeypatch.setenv("TAVILY_API_KEY", FAKE_KEY)
+
+    with pytest.raises(UpstreamError) as exc_info:
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    message = str(exc_info.value)
+    assert "NEBIUS_API_KEY" in message
+    assert FAKE_KEY not in message
