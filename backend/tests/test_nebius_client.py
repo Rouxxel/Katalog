@@ -1,4 +1,4 @@
-from types import SimpleNamespace
+﻿from types import SimpleNamespace
 
 import httpx
 import openai
@@ -60,18 +60,21 @@ async def test_returns_valid_json(fake_sdk):
     assert fake_sdk.init_kwargs == {"api_key": FAKE_KEY, "base_url": "https://nebius.test/v1/"}
     call = fake_sdk.completions.calls[0]
     assert call["model"] == "test-model"
-    assert call["response_format"]["type"] == "json_schema"
-    assert call["response_format"]["json_schema"]["name"] == "verdict"
-    assert call["response_format"]["json_schema"]["schema"] == SCHEMA
+    assert call["response_format"] == {"type": "json_object"}
+    assert "JSON schema" in call["messages"][0]["content"]
+    assert call["messages"][0]["content"].startswith("sys")
 
 
-async def test_retries_once_after_invalid_json(fake_sdk):
+async def test_retries_in_schema_mode_after_invalid_json(fake_sdk):
     fake_sdk.completions = FakeCompletions(["not json", '{"ok": false}'])
 
     result = await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
 
     assert result == {"ok": False}
-    assert len(fake_sdk.completions.calls) == 2
+    calls = fake_sdk.completions.calls
+    assert [call["response_format"]["type"] for call in calls] == ["json_object", "json_schema"]
+    assert calls[1]["response_format"]["json_schema"]["name"] == "verdict"
+    assert calls[1]["response_format"]["json_schema"]["schema"] == SCHEMA
 
 
 async def test_two_invalid_responses_raise_upstream_error(fake_sdk):
@@ -84,15 +87,25 @@ async def test_two_invalid_responses_raise_upstream_error(fake_sdk):
     assert len(fake_sdk.completions.calls) == 2
 
 
-async def test_falls_back_to_json_object_when_schema_rejected(fake_sdk):
+async def test_falls_back_to_schema_when_json_object_rejected(fake_sdk):
     fake_sdk.completions = FakeCompletions([_bad_request(), '{"ok": true}'])
 
     result = await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
 
     assert result == {"ok": True}
-    fallback = fake_sdk.completions.calls[1]
-    assert fallback["response_format"] == {"type": "json_object"}
-    assert "JSON schema" in fallback["messages"][0]["content"]
+    calls = fake_sdk.completions.calls
+    assert calls[0]["response_format"] == {"type": "json_object"}
+    assert calls[1]["response_format"]["type"] == "json_schema"
+
+
+async def test_both_formats_rejected_raise_upstream_error(fake_sdk):
+    fake_sdk.completions = FakeCompletions([_bad_request(), _bad_request()])
+
+    with pytest.raises(UpstreamError) as exc_info:
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert exc_info.value.service == "nebius"
+    assert len(fake_sdk.completions.calls) == 2
 
 
 async def test_sdk_failure_raises_upstream_error(fake_sdk):
@@ -155,7 +168,7 @@ async def test_parses_json_with_surrounding_prose(fake_sdk):
     assert len(fake_sdk.completions.calls) == 1
 
 
-async def test_truncated_response_retries_with_doubled_max_tokens(fake_sdk, monkeypatch):
+async def test_truncated_response_retries_in_schema_mode_without_more_tokens(fake_sdk, monkeypatch):
     monkeypatch.setenv("NEBIUS_MAX_TOKENS", "500")
     fake_sdk.completions = FakeCompletions([('{"ok": tr', "length"), ('{"ok": true}', "stop")])
 
@@ -163,7 +176,8 @@ async def test_truncated_response_retries_with_doubled_max_tokens(fake_sdk, monk
 
     assert result == {"ok": True}
     calls = fake_sdk.completions.calls
-    assert [call["max_tokens"] for call in calls] == [500, 1000]
+    assert [call["max_tokens"] for call in calls] == [500, 500]
+    assert [call["response_format"]["type"] for call in calls] == ["json_object", "json_schema"]
 
 
 async def test_two_truncated_responses_raise_length_error(fake_sdk):
