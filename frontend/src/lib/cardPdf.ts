@@ -28,7 +28,22 @@ function plain(text: string): string {
     .replace(/^[ \t]*[-*][ \t]+/gm, "\u2022 ");
 }
 
-function toWinAnsi(text: string): string {
+/** Characters the built-in PDF font lacks, mapped to close plain equivalents. */
+const PLAIN_EQUIVALENTS: [RegExp, string][] = [
+  [/[\u2010\u2011\u2012\u2212]/g, "-"],
+  [/[\u00A0\u2002-\u200A\u202F\u205F]/g, " "],
+  [/\u00AD|\u200B|\u200C|\u200D|\uFEFF/g, ""],
+];
+const SUBSCRIPTS = "\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089";
+
+function normalizeChars(text: string): string {
+  let out = text;
+  for (const [pattern, replacement] of PLAIN_EQUIVALENTS) out = out.replace(pattern, replacement);
+  return out.replace(/[\u2080-\u2089]/g, (ch) => String(SUBSCRIPTS.indexOf(ch)));
+}
+
+function toWinAnsi(raw: string): string {
+  const text = normalizeChars(raw);
   let out = "";
   for (const ch of text) {
     const code = ch.codePointAt(0) ?? 63;
