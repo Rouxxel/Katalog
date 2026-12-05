@@ -1,0 +1,308 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap");
+@import "tailwindcss";
+
+/* Design tokens: documentation/AESTHETIC.md. Never use pure white or pure black. */
+:root {
+  --bg-paper: #f4ede1;
+  --bg-paper-raised: #faf5ec;
+  --bg-paper-deep: #e6dac4;
+  --bg-walnut: #2b1e16;
+  --bg-espresso: #1e140e;
+
+  --ink-mahogany: #3d281d;
+  --ink-umber: #5e4333;
+  --ink-sepia: #8c6f5a;
+  --border-brass: #b89b72;
+  --border-hairline: rgba(61, 40, 29, 0.16);
+
+  --accent-royal: #4575f3;
+  --accent-royal-soft: rgba(69, 117, 243, 0.12);
+  --accent-aqua: #5bd0bb;
+  --accent-aqua-deep: #1f8a77;
+  --accent-aqua-soft: rgba(91, 208, 187, 0.16);
+
+  --verdict-verified: #1f8a77;
+  --verdict-verified-wash: rgba(91, 208, 187, 0.18);
+  --verdict-mostly-accurate: #4575f3;
+  --verdict-mostly-accurate-wash: rgba(69, 117, 243, 0.14);
+  --verdict-disputed: #c26528;
+  --verdict-disputed-wash: rgba(194, 101, 40, 0.14);
+  --verdict-misleading: #a63838;
+  --verdict-misleading-wash: rgba(166, 56, 56, 0.14);
+  --verdict-unverified: #6e5d52;
+  --verdict-unverified-wash: rgba(110, 93, 82, 0.12);
+
+  --paper-light: #f7f1e6;
+  --paper-aged: #ede2ce;
+  --paper-highlight: rgba(255, 252, 245, 0.8);
+
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-stamp: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@theme {
+  --color-paper: var(--bg-paper);
+  --color-paper-raised: var(--bg-paper-raised);
+  --color-paper-deep: var(--bg-paper-deep);
+  --color-walnut: var(--bg-walnut);
+  --color-espresso: var(--bg-espresso);
+  --color-mahogany: var(--ink-mahogany);
+  --color-umber: var(--ink-umber);
+  --color-sepia: var(--ink-sepia);
+  --color-brass: var(--border-brass);
+  --color-hairline: var(--border-hairline);
+  --color-royal: var(--accent-royal);
+  --color-royal-soft: var(--accent-royal-soft);
+  --color-aqua: var(--accent-aqua);
+  --color-aqua-deep: var(--accent-aqua-deep);
+  --color-aqua-soft: var(--accent-aqua-soft);
+  --color-verdict-verified: var(--verdict-verified);
+  --color-verdict-mostly-accurate: var(--verdict-mostly-accurate);
+  --color-verdict-disputed: var(--verdict-disputed);
+  --color-verdict-misleading: var(--verdict-misleading);
+  --color-verdict-unverified: var(--verdict-unverified);
+
+  --font-brand: "Instrument Serif", Georgia, serif;
+  --font-headline: "Cormorant Garamond", Georgia, serif;
+  --font-body: "Newsreader", Georgia, serif;
+  --font-meta: "JetBrains Mono", ui-monospace, monospace;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-paper);
+  background-image:
+    radial-gradient(circle at 50% 20%, var(--paper-light) 0%, var(--paper-aged) 100%),
+    radial-gradient(circle at 50% 20%, rgba(255, 252, 245, 0.65) 0%, rgba(230, 218, 196, 0.45) 100%),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 31px,
+      rgba(140, 111, 90, 0.05) 32px
+    );
+  background-attachment: fixed;
+  color: var(--ink-umber);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Global paper grain overlay */
+.paper-grain-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.045;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='paperNoise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paperNoise)' opacity='0.9'/%3E%3C/svg%3E");
+}
+
+/* Archival specimen card */
+.specimen-card {
+  background: linear-gradient(180deg, var(--bg-paper-raised) 0%, #f3ebdd 100%);
+  border: 1px solid rgba(61, 40, 29, 0.22);
+  box-shadow:
+    0 1px 0 var(--paper-highlight) inset,
+    0 4px 14px -4px rgba(43, 30, 22, 0.12),
+    0 1px 3px rgba(43, 30, 22, 0.08);
+  transition:
+    transform 280ms var(--ease-settle),
+    box-shadow 280ms var(--ease-settle),
+    border-color 220ms ease;
+}
+
+.specimen-card:hover {
+  transform: translateY(-4px) rotate(-0.25deg);
+  box-shadow:
+    0 1px 0 var(--paper-highlight) inset,
+    0 14px 28px -8px rgba(43, 30, 22, 0.18),
+    0 4px 10px -2px rgba(43, 30, 22, 0.1);
+}
+
+/* Rubber stamp verdict badge */
+.archival-stamp {
+  display: inline-block;
+  font-family: var(--font-meta);
+  font-weight: 500;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  padding: 2px 8px;
+  transform: rotate(-1.5deg);
+  box-shadow: 0 0 0 1px rgba(250, 245, 236, 0.35) inset;
+}
+
+.archival-stamp.stamp-press {
+  animation: stampPress 240ms var(--ease-stamp) both;
+}
+
+/* Double-ruled brass border: outer rule plus inset 4px rule */
+.brass-frame {
+  position: relative;
+  border: 1px solid var(--border-brass);
+}
+
+.brass-frame::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid var(--border-brass);
+  pointer-events: none;
+}
+
+/* Verdict colors: ink plus wash */
+.verdict-verified {
+  color: var(--verdict-verified);
+  background-color: var(--verdict-verified-wash);
+}
+.verdict-mostly-accurate {
+  color: var(--verdict-mostly-accurate);
+  background-color: var(--verdict-mostly-accurate-wash);
+}
+.verdict-disputed {
+  color: var(--verdict-disputed);
+  background-color: var(--verdict-disputed-wash);
+}
+.verdict-misleading {
+  color: var(--verdict-misleading);
+  background-color: var(--verdict-misleading-wash);
+}
+.verdict-unverified {
+  color: var(--verdict-unverified);
+  background-color: var(--verdict-unverified-wash);
+}
+
+/* Motion helpers */
+.card-enter {
+  animation: cardSlideIn 380ms var(--ease-settle) both;
+}
+
+.drawer-backdrop {
+  background: rgba(43, 30, 22, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+.drawer-enter {
+  animation: drawerSlideIn 320ms var(--ease-settle) both;
+}
+
+.compass-spin {
+  animation: compassRotate 2.4s linear infinite;
+}
+
+.waveform-bar {
+  display: inline-block;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background-color: var(--accent-aqua);
+  transform-origin: center;
+  animation: waveBar 900ms ease-in-out infinite;
+}
+.waveform-bar:nth-child(2) {
+  animation-delay: 120ms;
+}
+.waveform-bar:nth-child(3) {
+  animation-delay: 240ms;
+}
+.waveform-bar:nth-child(4) {
+  animation-delay: 360ms;
+}
+
+.mic-ripple {
+  position: relative;
+}
+.mic-ripple::before,
+.mic-ripple::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--accent-aqua);
+  opacity: 0;
+  animation: micRipple 1600ms ease-out infinite;
+  pointer-events: none;
+}
+.mic-ripple::after {
+  animation-delay: 800ms;
+}
+
+@keyframes cardSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stampPress {
+  from {
+    opacity: 0;
+    transform: scale(1.28) rotate(-1.5deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-1.5deg);
+  }
+}
+
+@keyframes drawerSlideIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes compassRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes waveBar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes micRipple {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-enter,
+  .drawer-enter,
+  .compass-spin,
+  .waveform-bar,
+  .mic-ripple::before,
+  .mic-ripple::after,
+  .archival-stamp.stamp-press {
+    animation: none;
+  }
+}
