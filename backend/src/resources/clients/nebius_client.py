@@ -13,7 +13,7 @@ load_dotenv()
 
 SERVICE_NAME = "nebius"
 DEFAULT_BASE_URL = "https://api.tokenfactory.nebius.com/v1/"
-DEFAULT_MODEL = "meta-llama/Llama-3.3-70B-Instruct"
+DEFAULT_MODEL = "Qwen/Qwen3-30B-A3B-Instruct-2507"
 MAX_ATTEMPTS = 2
 
 
