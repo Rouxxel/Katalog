@@ -10,13 +10,13 @@ export function Header({ count }: HeaderProps) {
   return (
     <header className="katalog-header">
       <div className="katalog-header-inner">
-        <div className="katalog-brand">
+        <a className="katalog-brand" href="/" aria-label="Katalog home">
           <img className="katalog-logo" src="/images/katalog_logo.png" alt="" width={44} height={44} />
           <div>
             <h1 className="katalog-wordmark">KATALOG</h1>
             <p className="katalog-motto">Archivum // Veritas</p>
           </div>
-        </div>
+        </a>
         <p className="katalog-counter">{`${count} ${noun} INDEXED`}</p>
       </div>
     </header>
