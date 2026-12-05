@@ -94,6 +94,10 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `API_DESCRIPTION` | Description shown in the API docs | `Katalog backend API` | No |
 
 `GET /api/health` reports `nebius`, `tavily` and `elevenlabs` as `true` when the matching API key is non-empty.
+## Library endpoints
+
+- `GET /api/library` returns the stored cards, newest first. Optional query parameters: `mode` (`explain` or `verify`), `source_type` (`text`, `url`, `pdf`, `docx`, `youtube` or `voice`) and `q` (up to 200 characters, matched against title, summary and tags). Invalid values return 422.
+- `GET /api/library/{card_id}` returns `{ "card": ..., "related_ids": [...] }` where `related_ids` lists up to 5 other cards that share a tag. An unknown id returns 404.
 ## Adding an endpoint
 
 1. Add an entry under `endpoints` in `config_file.json` (prefix, tag, route, rate limit).
