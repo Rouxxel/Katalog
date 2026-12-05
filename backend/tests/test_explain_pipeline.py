@@ -231,3 +231,16 @@ async def test_library_sources_alone_do_not_replace_missing_web_sources(patched,
 
     with pytest.raises(UpstreamError):
         await explain_pipeline.run(make_source(), lambda step: None)
+
+
+async def test_note_reaches_both_explain_prompts(patched):
+    await explain_pipeline.run(make_source(), lambda step: None, note="Why does it need light?")
+    users = [call[2] for call in patched.calls if call[0] == "chat"]
+    assert len(users) == 2
+    assert all("<note>\nWhy does it need light?\n</note>" in user for user in users)
+
+
+async def test_no_note_leaves_explain_prompts_without_a_note_block(patched):
+    await explain_pipeline.run(make_source(), lambda step: None)
+    users = [call[2] for call in patched.calls if call[0] == "chat"]
+    assert all("<note>" not in user for user in users)

@@ -8,6 +8,14 @@ CardMode = Literal["explain", "verify"]
 SourceType = Literal["text", "url", "pdf", "docx", "youtube", "voice"]
 VerdictStatus = Literal["VERIFIED", "MOSTLY_ACCURATE", "DISPUTED", "MISLEADING", "UNVERIFIED"]
 
+NOTE_MAX_LENGTH = 1000
+
+
+def clean_note(value: str | None) -> str | None:
+    """Trim an optional user note. Empty or whitespace-only becomes ``None``."""
+    text = (value or "").strip()
+    return text or None
+
 
 class SourceCitation(BaseModel):
     id: int

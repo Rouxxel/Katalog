@@ -50,6 +50,7 @@ class ProcessRequest:
     content: str = ""
     data: bytes | None = None
     filename: str = ""
+    note: str = ""
 
 
 def _publish(job_id: str, event_name: str, data: dict) -> None:
@@ -125,7 +126,9 @@ async def run(job_id: str, request: ProcessRequest) -> None:
         report_step("reading_source")
         source = await _extract(request)
         pipeline = explain_pipeline if mode == "explain" else verify_pipeline
-        draft = await pipeline.run(source, report_step)
+        # Only pass the note when there is one, so a request without a note runs exactly as before.
+        extra = {"note": request.note} if request.note else {}
+        draft = await pipeline.run(source, report_step, **extra)
         report_step("binding_card")
         card = await card_repository.insert_card(draft)
         _publish(job_id, "done", {"card": card.model_dump(mode="json")})

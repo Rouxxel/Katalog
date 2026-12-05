@@ -28,6 +28,8 @@ const TABS: { id: IntakeTab; label: string }[] = [
   { id: "document", label: "Document" },
 ];
 
+const MAX_NOTE_CHARS = 1000;
+
 const URL_COPY = {
   web: { label: "Article link", placeholder: "https://example.org/article" },
   youtube: { label: "YouTube link", placeholder: "https://www.youtube.com/watch?v=..." },
@@ -42,6 +44,7 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
+  const [note, setNote] = useState("");
 
   const input = { text, url, file, voice: transcript !== null && text === transcript };
   const empty = isIntakeEmpty(tab, input);
@@ -61,6 +64,12 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
 
   const mic =
     micSlot ?? (isRecordingSupported() ? <MicButton onTranscript={handleTranscript} disabled={busy} /> : null);
+
+  const handleNoteTranscript = (spoken: string) => {
+    setNote((current) => (current.trim() ? `${current.trim()} ${spoken}` : spoken).slice(0, MAX_NOTE_CHARS));
+  };
+
+  const noteMic = isRecordingSupported() ? <MicButton onTranscript={handleNoteTranscript} disabled={busy} /> : null;
 
   const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next = index;
@@ -97,7 +106,9 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
       return;
     }
     setError(null);
-    onSubmit(result.value);
+    const trimmedNote = note.trim();
+    // The Text tab never carries a note; the other three send it only when it has content.
+    onSubmit(tab !== "text" && trimmedNote ? { ...result.value, note: trimmedNote } : result.value);
   };
 
   const urlField = tab === "web" || tab === "youtube" ? URL_COPY[tab] : null;
@@ -186,6 +197,30 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
           )}
 
           {tab === "document" && <FileDrop file={file} onFile={handleFile} disabled={busy} />}
+
+          {tab !== "text" && (
+            <div className="intake-text-row intake-note-row">
+              <div className="intake-field">
+                <label htmlFor={`${baseId}-note`} className="intake-label">
+                  Your question or context (optional)
+                </label>
+                <textarea
+                  id={`${baseId}-note`}
+                  className="intake-input intake-textarea intake-note"
+                  rows={3}
+                  maxLength={MAX_NOTE_CHARS}
+                  value={note}
+                  disabled={busy}
+                  placeholder="e.g. Is the second claim still true today?"
+                  onChange={(event) => setNote(event.target.value)}
+                />
+                <p className="intake-counter" aria-live="polite">
+                  {note.length} / {MAX_NOTE_CHARS}
+                </p>
+              </div>
+              {noteMic && <div className="intake-mic-slot">{noteMic}</div>}
+            </div>
+          )}
         </div>
 
         {error && (

@@ -99,8 +99,10 @@ export type IntakeRequest =
       mode: CardMode;
       source_type: "text" | "url" | "youtube" | "voice";
       content: string;
+      /** Optional question or context (links, YouTube and documents). */
+      note?: string;
     }
-  | { kind: "file"; mode: CardMode; file: File };
+  | { kind: "file"; mode: CardMode; file: File; note?: string };
 
 export interface LibraryFilters {
   mode: CardMode | "all";

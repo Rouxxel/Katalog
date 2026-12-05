@@ -7,6 +7,7 @@ import pytest
 
 from src.models.card_models import LibraryCardDraft
 from src.resources.errors import ExtractionError
+from src.resources.extractors import ExtractedSource
 from src.resources.jobs import job_manager
 from src.resources.pipelines import explain_pipeline, pipeline_runner, verify_pipeline
 from src.utils.limiter import limiter
@@ -217,3 +218,93 @@ def test_late_subscriber_gets_replayed_events(client):
     _, events = read_stream(client, job_id)
 
     assert events[-1][0] == "done"
+
+
+@pytest.fixture
+def seen_notes(monkeypatch):
+    """Record the note each pipeline receives (None when it is called without one)."""
+    seen: list[str | None] = []
+
+    async def capture(source, report_step, note=None):
+        seen.append(note)
+        return LibraryCardDraft(
+            mode="explain", source_type=source.source_type, source_label=source.label, title="T", summary="S"
+        )
+
+    monkeypatch.setattr(explain_pipeline, "run", capture)
+    monkeypatch.setattr(verify_pipeline, "run", capture)
+    return seen
+
+
+def finish(client, response):
+    assert response.status_code == 202
+    read_stream(client, response.json()["job_id"])
+
+
+def test_note_is_trimmed_and_passed_to_the_pipeline(client, seen_notes):
+    response = client.post(
+        "/api/process",
+        json={"mode": "explain", "source_type": "text", "content": "some text", "note": "  Why? \n"},
+    )
+    finish(client, response)
+    assert seen_notes == ["Why?"]
+
+
+@pytest.mark.parametrize("note", [None, "", "   \n "])
+def test_missing_or_blank_note_is_absent(client, seen_notes, note):
+    body = {"mode": "verify", "source_type": "text", "content": "some text", "note": note}
+    finish(client, client.post("/api/process", json=body))
+    assert seen_notes == [None]
+
+
+def test_no_note_field_is_absent(client, seen_notes):
+    finish(client, submit_text(client))
+    assert seen_notes == [None]
+
+
+def test_note_of_1000_characters_is_accepted(client, seen_notes):
+    body = {"mode": "explain", "source_type": "text", "content": "some text", "note": "n" * 1000}
+    finish(client, client.post("/api/process", json=body))
+    assert seen_notes == ["n" * 1000]
+
+
+def test_too_long_note_returns_400_and_creates_no_job(client, seen_notes):
+    body = {"mode": "explain", "source_type": "text", "content": "some text", "note": "n" * 1001}
+    response = client.post("/api/process", json=body)
+    assert response.status_code == 400
+    assert "1000" in response.json()["detail"]
+    assert seen_notes == []
+
+
+def test_file_note_form_field_is_trimmed_and_passed(client, monkeypatch, seen_notes):
+    async def fake_extract(data, filename):
+        return ExtractedSource(text="body", label=filename, source_type="pdf")
+
+    monkeypatch.setattr(pipeline_runner.pdf_extractor, "extract", fake_extract)
+    response = client.post(
+        "/api/process-file",
+        data={"mode": "explain", "note": "  Focus on chapter 2  "},
+        files={"file": ("paper.pdf", b"%PDF-1.4", "application/pdf")},
+    )
+    finish(client, response)
+    assert seen_notes == ["Focus on chapter 2"]
+
+
+def test_file_without_note_is_absent(client, monkeypatch, seen_notes):
+    async def fake_extract(data, filename):
+        return ExtractedSource(text="body", label=filename, source_type="pdf")
+
+    monkeypatch.setattr(pipeline_runner.pdf_extractor, "extract", fake_extract)
+    response = client.post("/api/process-file", data={"mode": "explain"}, files={"file": ("paper.pdf", b"%PDF-1.4")})
+    finish(client, response)
+    assert seen_notes == [None]
+
+
+def test_file_with_too_long_note_returns_400(client, seen_notes):
+    response = client.post(
+        "/api/process-file",
+        data={"mode": "explain", "note": "n" * 1001},
+        files={"file": ("paper.pdf", b"%PDF-1.4")},
+    )
+    assert response.status_code == 400
+    assert seen_notes == []

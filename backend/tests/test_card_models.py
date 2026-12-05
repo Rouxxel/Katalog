@@ -1,7 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
-from src.models.card_models import FactClaimResult, LibraryCard, LibraryCardDraft, SourceCitation
+from src.models.card_models import (
+    NOTE_MAX_LENGTH,
+    FactClaimResult,
+    LibraryCard,
+    LibraryCardDraft,
+    SourceCitation,
+    clean_note,
+)
 
 CITATION = {
     "id": 1,
@@ -116,3 +123,14 @@ def test_draft_parses_without_stored_fields():
 def test_citation_requires_all_fields():
     with pytest.raises(ValidationError):
         SourceCitation.model_validate({"id": 1, "title": "t"})
+
+
+def test_clean_note_trims_and_drops_empty():
+    assert clean_note("  why is it so?  ") == "why is it so?"
+    assert clean_note("   \n") is None
+    assert clean_note("") is None
+    assert clean_note(None) is None
+
+
+def test_note_max_length_is_1000():
+    assert NOTE_MAX_LENGTH == 1000

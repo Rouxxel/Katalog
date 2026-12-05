@@ -3,6 +3,17 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IntakeDesk } from "./IntakeDesk.tsx";
 
+vi.mock("../../hooks/useRecorder.ts", () => ({ isRecordingSupported: () => true }));
+vi.mock("./MicButton.tsx", () => ({
+  MicButton: ({ onTranscript }: { onTranscript: (text: string) => void }) => (
+    <button type="button" onClick={() => onTranscript("spoken words")}>
+      fake mic
+    </button>
+  ),
+}));
+
+const NOTE_LABEL = "Your question or context (optional)";
+
 afterEach(cleanup);
 
 describe("IntakeDesk", () => {
@@ -73,6 +84,75 @@ describe("IntakeDesk", () => {
     const input = container.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(["x"], "old.doc")] } });
     expect(screen.getByRole("alert").textContent).toContain(".docx");
+  });
+
+  it("shows the note field on the web, YouTube and document tabs but not on text", () => {
+    render(<IntakeDesk onSubmit={() => {}} busy={false} />);
+    expect(screen.queryByLabelText(NOTE_LABEL)).toBeNull();
+    for (const name of ["Web article", "YouTube", "Document"]) {
+      fireEvent.click(screen.getByRole("tab", { name }));
+      expect(screen.getByLabelText(NOTE_LABEL)).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("tab", { name: "Text" }));
+    expect(screen.queryByLabelText(NOTE_LABEL)).toBeNull();
+  });
+
+  it("sends a trimmed note with a link and leaves it out when blank", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<IntakeDesk onSubmit={onSubmit} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "YouTube" }));
+    fireEvent.change(screen.getByLabelText("YouTube link"), { target: { value: "https://youtu.be/abc" } });
+    fireEvent.change(screen.getByLabelText(NOTE_LABEL), { target: { value: "  What is the main claim?  " } });
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      kind: "json",
+      mode: "explain",
+      source_type: "youtube",
+      content: "https://youtu.be/abc",
+      note: "What is the main claim?",
+    });
+    fireEvent.change(screen.getByLabelText(NOTE_LABEL), { target: { value: "   " } });
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      kind: "json",
+      mode: "explain",
+      source_type: "youtube",
+      content: "https://youtu.be/abc",
+    });
+  });
+
+  it("sends the note with a document", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<IntakeDesk onSubmit={onSubmit} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Document" }));
+    const input = container.querySelector<HTMLInputElement>("input[type=file]") as HTMLInputElement;
+    const file = new File(["x"], "paper.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText(NOTE_LABEL), { target: { value: "Focus on the method" } });
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(onSubmit).toHaveBeenCalledWith({ kind: "file", mode: "explain", file, note: "Focus on the method" });
+  });
+
+  it("does not send a note typed on another tab with a text request", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(<IntakeDesk onSubmit={onSubmit} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Web article" }));
+    fireEvent.change(screen.getByLabelText(NOTE_LABEL), { target: { value: "a question" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Text" }));
+    fireEvent.change(screen.getByLabelText("Text to catalog"), { target: { value: "hello" } });
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    expect(onSubmit).toHaveBeenCalledWith({ kind: "json", mode: "explain", source_type: "text", content: "hello" });
+  });
+
+  it("fills the note from dictation and caps it at 1000 characters", () => {
+    render(<IntakeDesk onSubmit={() => {}} busy={false} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Web article" }));
+    const note = screen.getByLabelText(NOTE_LABEL) as HTMLTextAreaElement;
+    expect(note.maxLength).toBe(1000);
+    fireEvent.click(screen.getByRole("button", { name: "fake mic" }));
+    expect(note.value).toBe("spoken words");
+    fireEvent.click(screen.getByRole("button", { name: "fake mic" }));
+    expect(note.value).toBe("spoken words spoken words");
   });
 
   it("renders the mic slot beside the textarea", () => {

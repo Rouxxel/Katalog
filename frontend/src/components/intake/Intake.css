@@ -153,6 +153,10 @@
   padding-top: 1.75rem;
 }
 
+.intake-note {
+  min-height: 4.5rem;
+}
+
 .intake-label {
   display: block;
   margin-bottom: 0.25rem;
