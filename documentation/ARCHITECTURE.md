@@ -75,6 +75,12 @@ The verdict guard (`backend/src/resources/pipelines/verdict_guard.py`) is plain 
 
 The Explain pipeline is shorter: the model finds the topic and up to 3 search queries, Tavily searches them, and the model writes the four explanation sections with `[n]` markers. Markers that do not match a real citation are removed.
 
+### Library sources
+
+After the topic (Explain) or the claims (Verify) are extracted, both pipelines look for earlier library cards about the same subject (ackend/src/resources/pipelines/library_context.py, using ind_related_for_text in the card repository). Matching is strict. Terms are lowercase words of 4 or more letters or digits, minus common filler words. A card qualifies only if it shares at least 2 distinct terms with the text and at least one of them is in its title or tags. Title and tag terms score 3 and summary terms score 1, so hydrochloric acid does not match a card about hydrofluoric acid on the word acid alone.
+
+Only the matched cards' cited web sources are reused, at most 4 sources from 2 cards. They are added after the Tavily results, marked From your library (KAT-0NN):, and de-duplicated by URL. The web search always runs, a card's generated text and verdicts are never passed to the model, and the prompts tell the model to cite a library source only when it directly supports a statement. If the lookup fails, it is logged and skipped.
+
 ## 4. Card data model
 
 ```mermaid

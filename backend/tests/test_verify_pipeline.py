@@ -3,7 +3,20 @@ import pytest
 from src.resources.clients import nebius_client, tavily_client
 from src.resources.errors import UpstreamError
 from src.resources.extractors import ExtractedSource
-from src.resources.pipelines import verify_pipeline
+from src.resources.pipelines import library_context, verify_pipeline
+
+REAL_COLLECT = library_context.collect
+
+
+@pytest.fixture(autouse=True)
+def no_library(monkeypatch):
+    """By default the library has nothing related; tests that need library sources override this."""
+
+    async def empty(texts, limit_cards=2, limit_citations=4):
+        return []
+
+    monkeypatch.setattr(library_context, "collect", empty)
+
 
 SOURCE = ExtractedSource(text="Some text with claims.", label="notes.txt", source_type="text")
 
@@ -158,3 +171,55 @@ async def test_invalid_judgment_raises_upstream_error(monkeypatch):
     Fakes(monkeypatch, ["c1"], {"title": "t", "tags": [], "summary": "s"}, lambda q: [_result(1)])
     with pytest.raises(UpstreamError):
         await verify_pipeline.run(SOURCE, lambda step: None)
+
+
+def _library_hit(url: str) -> dict:
+    return {"title": "Lib", "url": url, "domain": "lib.org", "snippet": f"From your library (KAT-004): {url}"}
+
+
+async def test_library_sources_follow_web_sources_and_search_still_runs(monkeypatch):
+    seen = []
+
+    async def collect(texts, limit_cards=2, limit_citations=4):
+        seen.append(texts)
+        return [_library_hit("https://site1.org/page"), _library_hit("https://lib.org/9")]
+
+    monkeypatch.setattr(library_context, "collect", collect)
+    judgment = _judgment([_claim("c1", "VERIFIED", [1, 3])])
+    fakes = Fakes(monkeypatch, ["c1", "c2"], judgment, lambda q: [_result(1) if q == "c1" else _result(2)])
+
+    draft = await verify_pipeline.run(SOURCE, lambda step: None)
+
+    assert seen == [["c1", "c2"]]
+    assert [q for q, _ in fakes.search_calls] == ["c1", "c2"]
+    assert [c.id for c in draft.citations] == [1, 2, 3]
+    assert [c.url for c in draft.citations] == ["https://site1.org/page", "https://site2.org/page", "https://lib.org/9"]
+    assert draft.citations[2].snippet.startswith("From your library (KAT-004)")
+    assert "[3] Lib" in fakes.chat_calls[-1][1]
+
+
+async def test_library_failure_does_not_break_the_run(monkeypatch):
+    async def explode(*args, **kwargs):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(library_context, "collect", REAL_COLLECT)
+    monkeypatch.setattr(library_context.card_repository, "find_related_for_text", explode)
+    Fakes(monkeypatch, ["c1"], _judgment([_claim("c1", "VERIFIED", [1])]), lambda q: [_result(1)])
+
+    draft = await verify_pipeline.run(SOURCE, lambda step: None)
+
+    assert [c.url for c in draft.citations] == ["https://site1.org/page"]
+    assert draft.verification_report.claims[0].verdict == "VERIFIED"
+
+
+async def test_library_sources_never_stand_in_for_missing_web_sources(monkeypatch):
+    async def collect(texts, limit_cards=2, limit_citations=4):
+        return [_library_hit("https://lib.org/9")]
+
+    monkeypatch.setattr(library_context, "collect", collect)
+    Fakes(monkeypatch, ["c1"], _judgment([_claim("c1", "VERIFIED", [1])]), lambda q: [])
+
+    draft = await verify_pipeline.run(SOURCE, lambda step: None)
+
+    assert draft.citations == []
+    assert draft.verification_report.claims[0].verdict == "UNVERIFIED"

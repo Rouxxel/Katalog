@@ -6,6 +6,8 @@ sqlite3 is synchronous, so every public function runs it through asyncio.to_thre
 # Native imports
 import asyncio
 import json
+import re
+import sqlite3
 import uuid
 from contextlib import closing
 from datetime import UTC, datetime
@@ -15,6 +17,19 @@ from src.models.card_models import LibraryCard, LibraryCardDraft
 from src.resources.db.database import connect
 
 MAX_RELATED = 5
+MIN_TERM_LENGTH = 4
+MIN_SHARED_TERMS = 2
+TITLE_TAG_WEIGHT = 3
+SUMMARY_WEIGHT = 1
+_STOPWORDS = frozenset(
+    {
+        "about", "also", "been", "does", "from", "have", "into", "just", "more", "most", "much", "only",
+        "other", "over", "some", "such", "than", "that", "their", "them", "then", "there", "these",
+        "they", "this", "those", "very", "were", "what", "when", "where", "which", "while", "will",
+        "with", "would", "your",
+    }
+)
+_TERM = re.compile("[a-z0-9]+")
 
 
 def _call_number(seq: int) -> str:
@@ -96,6 +111,40 @@ def _related_ids(card_id: str) -> list[str]:
     return [row["id"] for row in rows]
 
 
+def _terms(text: str) -> set[str]:
+    return {term for term in _TERM.findall(text.lower()) if len(term) >= MIN_TERM_LENGTH and term not in _STOPWORDS}
+
+
+def _find_related_for_text(text: str, limit: int, exclude_id: str | None) -> list[LibraryCard]:
+    query_terms = _terms(text)
+    if not query_terms or limit < 1:
+        return []
+    with closing(connect()) as connection:
+        if exclude_id is None:
+            rows = connection.execute(
+                "SELECT title, summary, tags, data, seq FROM cards ORDER BY seq DESC"
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT title, summary, tags, data, seq FROM cards WHERE id <> ? ORDER BY seq DESC",
+                (exclude_id,),
+            ).fetchall()
+    scored: list[tuple[int, int, sqlite3.Row]] = []
+    for row in rows:
+        try:
+            tag_text = " ".join(str(tag) for tag in json.loads(row["tags"]))
+        except (TypeError, ValueError):
+            tag_text = ""
+        head_shared = query_terms & (_terms(row["title"]) | _terms(tag_text))
+        summary_shared = (query_terms & _terms(row["summary"])) - head_shared
+        if not head_shared or len(head_shared) + len(summary_shared) < MIN_SHARED_TERMS:
+            continue
+        score = len(head_shared) * TITLE_TAG_WEIGHT + len(summary_shared) * SUMMARY_WEIGHT
+        scored.append((score, row["seq"], row))
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [_row_to_card(row) for _, _, row in scored[:limit]]
+
+
 def _count() -> int:
     with closing(connect()) as connection:
         return connection.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
@@ -130,6 +179,16 @@ async def list_cards(
 async def related_ids(card_id: str) -> list[str]:
     """Return up to 5 ids of other cards sharing a tag, most shared tags first."""
     return await asyncio.to_thread(_related_ids, card_id)
+
+
+async def find_related_for_text(text: str, limit: int = 2, exclude_id: str | None = None) -> list[LibraryCard]:
+    """Return up to ``limit`` cards about the same subject as ``text``, best match first.
+
+    Terms are lowercase letters and digits of length 4 or more, minus common stopwords. A card
+    qualifies when it shares at least 2 distinct terms with the text and at least one of them is in
+    its title or tags. Title and tag terms score 3, summary terms 1.
+    """
+    return await asyncio.to_thread(_find_related_for_text, text, limit, exclude_id)
 
 
 async def count() -> int:

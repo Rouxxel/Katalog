@@ -2,8 +2,23 @@ import pytest
 
 from src.resources.errors import UpstreamError
 from src.resources.extractors import ExtractedSource
-from src.resources.pipelines import explain_pipeline
+from src.resources.pipelines import explain_pipeline, library_context
 
+REAL_COLLECT = library_context.collect
+
+
+def library_hit(url: str) -> dict:
+    return {"title": "Lib", "url": url, "domain": "lib.org", "snippet": f"From your library (KAT-004): {url}"}
+
+
+@pytest.fixture(autouse=True)
+def no_library(monkeypatch):
+    """By default the library has nothing related; tests that need library sources override this."""
+
+    async def empty(texts, limit_cards=2, limit_citations=4):
+        return []
+
+    monkeypatch.setattr(library_context, "collect", empty)
 
 def make_source() -> ExtractedSource:
     return ExtractedSource(text="Photosynthesis turns light into sugar.", label="notes.txt", source_type="text")
@@ -168,3 +183,51 @@ async def test_lowercase_title_is_capitalized(patched):
     patched.synthesis = synthesis(title="how mRNA vaccines teach your body")
     draft = await explain_pipeline.run(make_source(), [].append)
     assert draft.title == "How mRNA vaccines teach your body"
+
+
+async def test_library_sources_follow_web_sources_and_tavily_still_runs(patched, monkeypatch):
+    seen_texts = []
+
+    async def collect(texts, limit_cards=2, limit_citations=4):
+        seen_texts.append(texts)
+        return [library_hit("https://a.org/1"), library_hit("https://lib.org/9")]
+
+    monkeypatch.setattr(library_context, "collect", collect)
+
+    draft = await explain_pipeline.run(make_source(), lambda step: None)
+
+    assert seen_texts == [["Photosynthesis"]]
+    assert ("search", "q1", 5) in patched.calls
+    assert ("search", "q2", 5) in patched.calls
+    assert [c.id for c in draft.citations] == [1, 2, 3, 4]
+    assert [c.url for c in draft.citations] == [
+        "https://a.org/1",
+        "https://b.org/2",
+        "https://c.org/3",
+        "https://lib.org/9",
+    ]
+    assert draft.citations[3].snippet.startswith("From your library (KAT-004)")
+    synthesis_prompt = [call for call in patched.calls if call[:2] == ("chat", "explain_synthesis")][0][2]
+    assert "[4] Lib" in synthesis_prompt
+
+
+async def test_library_failure_does_not_break_the_run(patched, monkeypatch):
+    async def explode(*args, **kwargs):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(library_context, "collect", REAL_COLLECT)
+    monkeypatch.setattr(library_context.card_repository, "find_related_for_text", explode)
+
+    draft = await explain_pipeline.run(make_source(), lambda step: None)
+
+    assert [c.url for c in draft.citations] == ["https://a.org/1", "https://b.org/2", "https://c.org/3"]
+
+async def test_library_sources_alone_do_not_replace_missing_web_sources(patched, monkeypatch):
+    async def collect(texts, limit_cards=2, limit_citations=4):
+        return [library_hit("https://lib.org/9")]
+
+    monkeypatch.setattr(library_context, "collect", collect)
+    patched.search_results = {}
+
+    with pytest.raises(UpstreamError):
+        await explain_pipeline.run(make_source(), lambda step: None)

@@ -22,6 +22,11 @@ _UNTRUSTED_NOTICE = (
     "Reply with a single JSON object that matches the requested schema and nothing else."
 )
 
+_LIBRARY_SOURCES_NOTE = (
+    "Sources marked 'From your library' come from earlier research and may concern a related but "
+    "different subject; cite them only when they directly support the statement."
+)
+
 _STR = {"type": "string"}
 _STR_LIST = {"type": "array", "items": {"type": "string"}}
 _INT_LIST = {"type": "array", "items": {"type": "integer"}}
@@ -172,7 +177,7 @@ def build_explain_synthesis_prompt(
         citation_rule = (
             f"Support factual statements with inline citations such as [1] or [2]. Only cite numbers from 1 "
             f"to {count}, the evidence numbers provided. Never invent a citation number or cite a source "
-            "that is not in the evidence list."
+            "that is not in the evidence list. " + _LIBRARY_SOURCES_NOTE
         )
     else:
         citation_rule = "No evidence was found, so do not include any [n] citations."
@@ -238,6 +243,8 @@ def build_verify_judgment_prompt(
         "UNVERIFIED (the evidence is insufficient). Use UNVERIFIED whenever the evidence is missing, "
         "off-topic or insufficient. Every verdict other than UNVERIFIED must list at least one "
         f"evidence number, and numbers must be between 1 and {count}; never invent one. "
+        + _LIBRARY_SOURCES_NOTE
+        + " "
         "A verdict rates how accurate the CLAIM is, never how well the checking went: VERIFIED means the "
         "claim is true and well supported by the evidence; MISLEADING means the claim is false or misleading, "
         "even if the evidence was easy to find. "

@@ -145,3 +145,73 @@ async def test_schema_creation_is_idempotent_and_data_survives_reconnect(databas
     assert await card_repository.get_card(stored.id) == stored
     with closing(sqlite3.connect(database)) as connection:
         assert connection.execute("SELECT COUNT(*) FROM cards").fetchone()[0] == 1
+
+
+async def _hf_card():
+    return await card_repository.insert_card(
+        make_draft(
+            "Hydrofluoric acid",
+            tags=["hydrofluoric acid", "toxicity"],
+            summary="A corrosive solution of hydrogen fluoride in water.",
+        )
+    )
+
+
+async def test_find_related_does_not_match_a_different_acid():
+    await _hf_card()
+
+    assert await card_repository.find_related_for_text("hydrochloric acid") == []
+    assert await card_repository.find_related_for_text("Is hydrochloric acid dangerous to drink?") == []
+
+
+async def test_find_related_matches_same_subject():
+    card = await _hf_card()
+
+    found = await card_repository.find_related_for_text("hydrofluoric acid burns")
+
+    assert [c.id for c in found] == [card.id]
+
+
+async def test_find_related_one_generic_word_never_qualifies():
+    await card_repository.insert_card(make_draft("Plants", tags=["biology"], summary="Plants make sugar."))
+
+    assert await card_repository.find_related_for_text("plants") == []
+    assert await card_repository.find_related_for_text("Which plants are tallest") == []
+
+
+async def test_find_related_needs_a_title_or_tag_term():
+    await card_repository.insert_card(
+        make_draft("Photosynthesis", tags=["biology"], summary="Chlorophyll absorbs sunlight in leaves.")
+    )
+
+    assert await card_repository.find_related_for_text("chlorophyll absorbs sunlight") == []
+    assert len(await card_repository.find_related_for_text("photosynthesis chlorophyll")) == 1
+
+
+async def test_find_related_orders_best_first_and_respects_limit():
+    weak = await card_repository.insert_card(
+        make_draft("Volcano", tags=["geology"], summary="Magma erupts and lava flows.")
+    )
+    strong = await card_repository.insert_card(
+        make_draft("Volcano eruption", tags=["magma", "lava"], summary="Eruption of lava.")
+    )
+
+    found = await card_repository.find_related_for_text("volcano eruption magma lava")
+    assert [c.id for c in found] == [strong.id, weak.id]
+    assert [c.id for c in await card_repository.find_related_for_text("volcano eruption magma lava", limit=1)] == [
+        strong.id
+    ]
+
+
+async def test_find_related_exclude_id():
+    card = await _hf_card()
+
+    assert await card_repository.find_related_for_text("hydrofluoric acid burns", exclude_id=card.id) == []
+
+
+async def test_find_related_safe_with_special_characters():
+    await _hf_card()
+
+    for text in ["'; DROP TABLE cards; --", "100% hydro_fluoric\\ \" acid", "", "   "]:
+        assert await card_repository.find_related_for_text(text) == []
+    assert await card_repository.count() == 1
