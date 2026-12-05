@@ -1,0 +1,77 @@
+.katalog-header {
+  background-color: var(--bg-walnut);
+  color: var(--paper-light);
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, #b89b72, #4575f3, #5bd0bb, #b89b72) 1;
+  box-shadow: 0 4px 14px -6px rgba(30, 20, 14, 0.5);
+}
+
+.katalog-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 2rem;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0.875rem 1.5rem;
+}
+
+.katalog-wordmark {
+  margin: 0;
+  font-family: var(--font-brand);
+  font-weight: 400;
+  font-size: 2rem;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: var(--paper-light);
+}
+
+.katalog-counter {
+  margin: 0;
+  flex: 1 1 auto;
+  font-family: var(--font-meta);
+  font-weight: 500;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--border-brass);
+}
+
+.katalog-tabs {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.katalog-tab {
+  cursor: pointer;
+  padding: 0.375rem 0.875rem;
+  font-family: var(--font-meta);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--paper-aged);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease;
+}
+
+.katalog-tab:hover {
+  border-color: var(--border-brass);
+}
+
+.katalog-tab:focus-visible {
+  outline: 2px solid var(--accent-aqua);
+  outline-offset: 2px;
+}
+
+.katalog-tab[aria-pressed="true"] {
+  color: var(--bg-espresso);
+  background-color: var(--border-brass);
+  border-color: var(--border-brass);
+}
