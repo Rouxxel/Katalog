@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { LibraryCard } from "../../api/types.ts";
 import { splitCitations } from "../../lib/cardText.ts";
+import { AudioPill } from "./AudioPill.tsx";
 import { CitationPill } from "./CitationPill.tsx";
 import { VerdictStamp } from "./VerdictStamp.tsx";
 import "./Cards.css";
@@ -111,7 +112,9 @@ export function SpecimenSheet({ card, related, onClose, onOpenRelated }: Specime
             <span>{card.source_type}</span>
           </div>
           <div className="sheet-header-actions">
-            <div className="sheet-audio-slot" data-slot="audio" />
+            <div className="sheet-audio-slot" data-slot="audio">
+              <AudioPill key={card.id} card={card} />
+            </div>
             <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>
               ×
             </button>

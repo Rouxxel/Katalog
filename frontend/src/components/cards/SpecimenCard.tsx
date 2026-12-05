@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import type { LibraryCard } from "../../api/types.ts";
 import { splitCitations } from "../../lib/cardText.ts";
+import { AudioPill } from "./AudioPill.tsx";
 import { CitationPill } from "./CitationPill.tsx";
 import { VerdictStamp } from "./VerdictStamp.tsx";
 import "./Cards.css";
@@ -68,7 +69,9 @@ export function SpecimenCard({ card, onOpen, isNew = false }: SpecimenCardProps)
       </div>
       <div className="specimen-footer">
         <span className="specimen-hole-punch" aria-hidden="true" />
-        <div className="specimen-audio-slot" data-slot="audio" />
+        <div className="specimen-audio-slot" data-slot="audio">
+          <AudioPill card={card} />
+        </div>
       </div>
     </article>
   );
