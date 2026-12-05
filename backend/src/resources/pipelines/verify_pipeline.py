@@ -12,7 +12,7 @@ from src.models.card_models import FactClaimResult, LibraryCardDraft, SourceCita
 from src.resources.clients import nebius_client, tavily_client
 from src.resources.errors import UpstreamError
 from src.resources.extractors import ExtractedSource
-from src.resources.pipelines import prompts, verdict_guard
+from src.resources.pipelines import library_context, prompts, verdict_guard
 
 MAX_CLAIMS = 5
 MAX_RESULTS_PER_CLAIM = 5
@@ -88,7 +88,12 @@ async def run(source: ExtractedSource, report_step: Callable[[str], Any] | None 
     results_per_claim = await asyncio.gather(
         *(tavily_client.search(claim, max_results=MAX_RESULTS_PER_CLAIM) for claim in claims)
     )
-    citations = _build_citations(list(results_per_claim))
+    web_results = list(results_per_claim)
+    citations = _build_citations(web_results)
+    if citations:
+        # Sources cited by related library cards follow the web results; the search above always runs.
+        library_results = await library_context.collect(claims)
+        citations = _build_citations([*web_results, library_results])
 
     await _report(report_step, "weighing_evidence")
     system, user, schema_name, schema = prompts.build_verify_judgment_prompt(source.text, claims, citations)

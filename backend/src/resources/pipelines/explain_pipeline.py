@@ -10,7 +10,7 @@ from src.models.card_models import ExplanationSections, LibraryCardDraft, Source
 from src.resources.clients import nebius_client, tavily_client
 from src.resources.errors import UpstreamError
 from src.resources.extractors import ExtractedSource
-from src.resources.pipelines import prompts
+from src.resources.pipelines import library_context, prompts
 
 MAX_QUERIES = 3
 MAX_RESULTS_PER_QUERY = 5
@@ -111,9 +111,12 @@ async def run(source: ExtractedSource, report_step: ReportStep) -> LibraryCardDr
     result_lists = await asyncio.gather(
         *(tavily_client.search(query, max_results=MAX_RESULTS_PER_QUERY) for query in queries)
     )
-    citations = _build_citations(list(result_lists))
-    if not citations:
+    web_results = list(result_lists)
+    if not _build_citations(web_results):
         raise UpstreamError("tavily", "No sources found")
+    # Sources cited by related library cards follow the web results; the search above always runs.
+    library_results = await library_context.collect([topic])
+    citations = _build_citations([*web_results, library_results])
 
     await _report(report_step, "drafting_specimen")
 
