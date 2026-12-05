@@ -22,6 +22,19 @@
         "proxy_headers": true
     },
 
+    "settings":{
+        "static_dir": "static",
+        "audio_subdir": "audio",
+        "static_route": "/static",
+        "default_cors_origins": "http://localhost:5173",
+        "max_source_chars": 12000,
+        "max_upload_bytes": 10485760,
+        "max_audio_bytes": 10485760,
+        "job_expiry_minutes": 15,
+        "allowed_upload_extensions": [".pdf", ".docx"],
+        "allowed_audio_extensions": [".webm", ".mp3", ".wav"]
+    },
+
     "endpoints": {
         "root_directory_endpoint":{
             "request_limit":25,
@@ -29,6 +42,62 @@
             "endpoint_prefix": "",
             "endpoint_tag":"root",
             "endpoint_route": "/"
+        },
+        "health_endpoint":{
+            "request_limit":60,
+            "unit_of_time_for_limit":"m",
+            "endpoint_prefix": "/api",
+            "endpoint_tag":"system",
+            "endpoint_route": "/health"
+        },
+        "process_endpoint":{
+            "request_limit":10,
+            "unit_of_time_for_limit":"m",
+            "endpoint_prefix": "/api",
+            "endpoint_tag":"process",
+            "endpoint_route": "/process"
+        },
+        "process_file_endpoint":{
+            "request_limit":10,
+            "unit_of_time_for_limit":"m",
+            "endpoint_prefix": "/api",
+            "endpoint_tag":"process",
+            "endpoint_route": "/process-file"
+        },
+        "job_events_endpoint":{
+            "request_limit":30,
+            "unit_of_time_for_limit":"m",
+            "endpoint_prefix": "/api",
+            "endpoint_tag":"process",
+            "endpoint_route": "/jobs/{job_id}/events"
+        },
+        "library_list_endpoint":{
+            "request_limit":60,
+            "unit_of_time_for_limit":"m",
+            "endpoint_prefix": "/api",
+            "endpoint_tag":"library",
+            "endpoint_route": "/library"
+        },
+        "library_detail_endpoint":{
+            "request_limit":60,
+            "unit_of_time_for_limit":"m",
+            "endpoint_prefix": "/api",
+            "endpoint_tag":"library",
+            "endpoint_route": "/library/{card_id}"
+        },
+        "narrate_endpoint":{
+            "request_limit":10,
+            "unit_of_time_for_limit":"m",
+            "endpoint_prefix": "/api",
+            "endpoint_tag":"audio",
+            "endpoint_route": "/library/{card_id}/narrate"
+        },
+        "transcribe_endpoint":{
+            "request_limit":10,
+            "unit_of_time_for_limit":"m",
+            "endpoint_prefix": "/api",
+            "endpoint_tag":"audio",
+            "endpoint_route": "/transcribe"
         }
     }
 }

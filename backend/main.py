@@ -8,21 +8,28 @@
 #############################################################################
 
 This module initializes the FastAPI backend locally for development.
-It sets up routers, custom logger, rate limiter, and loads environment variables.
+It sets up routers, CORS, static files, custom logger, rate limiter, and loads environment variables.
 """
 
 #Native imports
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 #Third-party imports
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 
 #Other files imports
 from src.api_endpoints.root_endpoint import router as root_router
+from src.api_endpoints.routers.audio.audio_router import router as audio_router
+from src.api_endpoints.routers.library.library_router import router as library_router
+from src.api_endpoints.routers.process.process_router import router as process_router
+from src.api_endpoints.routers.system.health_router import router as health_router
 
 #Json files
 from src.core_specs.configuration.config_loader import config_loader
@@ -37,11 +44,24 @@ from src.utils.request_limiter import rate_limit_handler
 #Load .env (resource modules also load it when imported)
 load_dotenv()
 
+"""PATHS-----------------------------------------------------------"""
+BACKEND_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BACKEND_DIR / config_loader["settings"]["static_dir"]
+AUDIO_DIR = STATIC_DIR / config_loader["settings"]["audio_subdir"]
+
+
+def get_cors_origins() -> list[str]:
+    """Allowed CORS origins from CORS_ORIGINS (comma separated)."""
+    raw = os.getenv("CORS_ORIGINS", config_loader["settings"]["default_cors_origins"])
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+
 """API APP-----------------------------------------------------------"""
 #Lifespan event manager (startup and shutdown)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     port = config_loader["network"]["server_port"]
+    AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     log_handler.info(f"Katalog API server starting on port {port}")
     yield
     close_redis()
@@ -62,9 +82,30 @@ app.state.limiter = limiter
 #Add global exception handler for rate limits
 app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 
+#CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_cors_origins(),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+#Static files (cached narration audio); the folder must exist before mounting
+AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+app.mount(config_loader["settings"]["static_route"], StaticFiles(directory=STATIC_DIR), name="static")
+
 """Routers-----------------------------------------------------------"""
 #Root
 app.include_router(root_router)
+#System
+app.include_router(health_router)
+#Process
+app.include_router(process_router)
+#Library
+app.include_router(library_router)
+#Audio
+app.include_router(audio_router)
 
 
 """Start server-----------------------------------------------------------"""
