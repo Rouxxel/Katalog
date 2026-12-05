@@ -190,3 +190,64 @@ async def test_two_truncated_responses_raise_length_error(fake_sdk):
     assert "length" in str(exc_info.value) or "too long" in str(exc_info.value)
     assert len(fake_sdk.completions.calls) == 2
 
+
+
+def _status_error(error_class, status):
+    request = httpx.Request("POST", "https://nebius.test/v1/chat/completions")
+    return error_class("rejected", response=httpx.Response(status, request=request), body=None)
+
+
+def _error_lines(caplog, level):
+    return [record.getMessage() for record in caplog.records if record.levelname == level]
+
+
+async def test_model_not_found_names_the_variable_and_logs_once(fake_sdk, monkeypatch, caplog):
+    monkeypatch.setenv("NEBIUS_MODEL", "wrong/model")
+    fake_sdk.completions = FakeCompletions([_status_error(openai.NotFoundError, 404)])
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError) as exc_info:
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert exc_info.value.message == 'The nebius model "wrong/model" was not found. Check NEBIUS_MODEL.'
+    assert len(fake_sdk.completions.calls) == 1
+    errors = _error_lines(caplog, "ERROR")
+    assert len(errors) == 1
+    for field in ("service=nebius", "error=NotFoundError", "status=404", "model=wrong/model"):
+        assert field in errors[0]
+
+
+async def test_rejected_key_names_the_variable_without_the_key(fake_sdk, caplog):
+    fake_sdk.completions = FakeCompletions([_status_error(openai.AuthenticationError, 401)])
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError) as exc_info:
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert "NEBIUS_API_KEY" in exc_info.value.message
+    assert FAKE_KEY not in exc_info.value.message
+    assert FAKE_KEY not in caplog.text
+    assert "status=401" in _error_lines(caplog, "ERROR")[0]
+
+
+async def test_retry_logs_warning_and_giving_up_logs_error(fake_sdk, caplog):
+    fake_sdk.completions = FakeCompletions([_bad_request(), _bad_request()])
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError):
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    warnings = _error_lines(caplog, "WARNING")
+    errors = _error_lines(caplog, "ERROR")
+    assert len(warnings) == 1 and len(errors) == 1
+    for line in (warnings[0], errors[0]):
+        assert "service=nebius" in line and "error=BadRequestError" in line
+        assert "status=400" in line and "model=test-model" in line
+
+
+async def test_invalid_json_retry_is_logged_without_the_answer(fake_sdk, caplog):
+    fake_sdk.completions = FakeCompletions(["secret model answer", "more secret answer"])
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError):
+        await nebius_client.chat_json("sys", "usr", "verdict", SCHEMA)
+
+    assert len(_error_lines(caplog, "WARNING")) == 1
+    assert len(_error_lines(caplog, "ERROR")) == 1
+    assert "secret" not in caplog.text

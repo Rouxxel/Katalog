@@ -145,3 +145,30 @@ async def test_transcribe_unusable_response_raises_upstream_error(monkeypatch, r
 
     with pytest.raises(UpstreamError):
         await elevenlabs_client.transcribe(b"x", "clip.webm")
+
+
+async def test_http_failure_logs_status_without_secret_or_text(monkeypatch, caplog):
+    mock_http(monkeypatch, lambda request: httpx.Response(401, json={"detail": f"bad key {SECRET}"}))
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError) as error:
+        await elevenlabs_client.synthesize("narration words")
+
+    errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert len(errors) == 1
+    assert "service=elevenlabs" in errors[0] and "status=401" in errors[0] and "action=narration" in errors[0]
+    assert "ELEVENLABS_API_KEY" in error.value.message
+    assert SECRET not in caplog.text and "narration words" not in caplog.text
+
+
+async def test_network_failure_logs_exception_type(monkeypatch, caplog):
+    def fail(request):
+        raise httpx.ConnectError("boom")
+
+    mock_http(monkeypatch, fail)
+
+    with caplog.at_level("DEBUG"), pytest.raises(UpstreamError):
+        await elevenlabs_client.transcribe(b"x", "clip.webm")
+
+    errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert len(errors) == 1
+    assert "error=ConnectError" in errors[0] and "action=transcription" in errors[0]

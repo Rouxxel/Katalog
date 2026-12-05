@@ -1,9 +1,13 @@
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
+import httpx
+import openai
 import pytest
 
 from src.models.card_models import LibraryCardDraft
+from src.resources.clients import nebius_client
 from src.resources.db import card_repository
 from src.resources.errors import ExtractionError, UpstreamError
 from src.resources.extractors import ExtractedSource
@@ -168,3 +172,106 @@ async def test_unexpected_failure_is_generic_and_does_not_log_content(fake_pipel
     assert events[-1] == ("error", {"message": pipeline_runner.GENERIC_ERROR})
     assert "secret user content" not in caplog.text
     assert await card_repository.count() == 0
+
+
+def _records(caplog, level):
+    return [record for record in caplog.records if record.levelname == level]
+
+
+async def test_failed_job_logs_one_error_line_with_context(fake_pipelines, monkeypatch, caplog):
+    async def fail(source, report_step):
+        report_step("consulting_archives")
+        raise UpstreamError("tavily", "search failed (RuntimeError)")
+
+    monkeypatch.setattr(explain_pipeline, "run", fail)
+    job_id = job_manager.create_job()
+
+    with caplog.at_level("DEBUG"):
+        await pipeline_runner.run(job_id, ProcessRequest(mode="explain", source_type="text", content="private words"))
+
+    errors = _records(caplog, "ERROR")
+    assert len(errors) == 1
+    line = errors[0].getMessage()
+    for field in (f"job_id={job_id}", "mode=explain", "source_type=text", "step=consulting_archives"):
+        assert field in line
+    assert "service=tavily" in line
+    assert "error=UpstreamError" in line
+    assert "private words" not in caplog.text
+
+
+async def test_extraction_failure_logs_extractor_service(fake_pipelines, monkeypatch, caplog):
+    async def fail(text):
+        raise ExtractionError("The pasted text is empty")
+
+    monkeypatch.setattr(pipeline_runner.text_extractor, "extract", fail)
+
+    with caplog.at_level("DEBUG"):
+        await run_job(ProcessRequest(mode="verify", source_type="text", content="x"))
+
+    line = _records(caplog, "ERROR")[0].getMessage()
+    assert "service=extractor" in line
+    assert "step=reading_source" in line
+    assert "error=ExtractionError" in line
+
+
+async def test_unexpected_failure_logs_step_and_type(fake_pipelines, monkeypatch, caplog):
+    async def boom(source, report_step):
+        report_step("drafting_specimen")
+        raise RuntimeError("secret user content")
+
+    monkeypatch.setattr(explain_pipeline, "run", boom)
+
+    with caplog.at_level("DEBUG"):
+        await run_job(ProcessRequest(mode="explain", source_type="text", content="secret user content"))
+
+    errors = _records(caplog, "ERROR")
+    assert len(errors) == 1
+    assert "step=drafting_specimen" in errors[0].getMessage()
+    assert "error=RuntimeError" in errors[0].getMessage()
+
+
+async def test_successful_job_logs_start_and_finish_with_seconds(fake_pipelines, caplog):
+    job_id = job_manager.create_job()
+
+    with caplog.at_level("DEBUG"):
+        await pipeline_runner.run(job_id, ProcessRequest(mode="explain", source_type="text", content="x"))
+
+    infos = [record.getMessage() for record in _records(caplog, "INFO")]
+    start = [line for line in infos if "job_started" in line]
+    finish = [line for line in infos if "job_finished" in line]
+    assert len(start) == 1 and len(finish) == 1
+    assert f"job_id={job_id}" in start[0] and "mode=explain" in start[0] and "source_type=text" in start[0]
+    assert f"job_id={job_id}" in finish[0] and "seconds=" in finish[0]
+    assert _records(caplog, "ERROR") == []
+
+
+async def test_model_not_found_gives_hint_in_event_and_log(fake_pipelines, monkeypatch, caplog):
+    request = httpx.Request("POST", "https://nebius.test/v1/chat/completions")
+    not_found = openai.NotFoundError("missing", response=httpx.Response(404, request=request), body=None)
+
+    class Completions:
+        async def create(self, **kwargs):
+            raise not_found
+
+    monkeypatch.setenv("NEBIUS_API_KEY", "dummy-key-value")
+    monkeypatch.setenv("NEBIUS_MODEL", "wrong/model-name")
+    monkeypatch.setattr(
+        nebius_client, "AsyncOpenAI", lambda **kwargs: SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    )
+
+    async def ask_model(source, report_step):
+        report_step("drafting_specimen")
+        await nebius_client.chat_json("sys", "usr", "schema", {"type": "object"})
+
+    monkeypatch.setattr(explain_pipeline, "run", ask_model)
+
+    with caplog.at_level("DEBUG"):
+        events = await run_job(ProcessRequest(mode="explain", source_type="text", content="x"))
+
+    message = events[-1][1]["message"]
+    assert 'The nebius model "wrong/model-name" was not found. Check NEBIUS_MODEL.' in message
+    line = _records(caplog, "ERROR")[-1].getMessage()
+    assert "service=nebius" in line and "error=NotFoundError" in line
+    assert "status=404" in line and "model=wrong/model-name" in line
+    assert "step=drafting_specimen" in line
+    assert "dummy-key-value" not in caplog.text

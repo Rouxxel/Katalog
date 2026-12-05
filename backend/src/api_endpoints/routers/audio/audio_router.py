@@ -30,7 +30,7 @@ from src.resources.clients import elevenlabs_client
 from src.resources.clients.elevenlabs_client import MissingConfigError
 from src.resources.db import card_repository
 from src.resources.errors import UpstreamError
-from src.utils.custom_logger import log_handler
+from src.utils.custom_logger import format_fields, log_handler
 from src.utils.limiter import limiter as SlowLimiter
 
 """API ROUTER-----------------------------------------------------------"""
@@ -114,10 +114,20 @@ def _write_atomically(path: Path, data: bytes) -> None:
     os.replace(temp_name, path)
 
 
-def _upstream_http_error(exc: UpstreamError) -> HTTPException:
-    if isinstance(exc, MissingConfigError):
+def _upstream_http_error(exc: UpstreamError, route: str) -> HTTPException:
+    status = 503 if isinstance(exc, MissingConfigError) else 502
+    log_handler.error(
+        "request_failed "
+        + format_fields(
+            route=route,
+            service=exc.service,
+            error=getattr(exc, "cause_type", None) or type(exc).__name__,
+            upstream_status=getattr(exc, "status_code", None),
+            http_status=status,
+        )
+    )
+    if status == 503:
         return HTTPException(status_code=503, detail="Audio is unavailable: ElevenLabs is not configured")
-    log_handler.warning(f"ElevenLabs request failed: {exc.message}")
     return HTTPException(status_code=502, detail="The speech service failed. Try again later")
 
 
@@ -142,7 +152,7 @@ async def transcribe(request: Request, audio: UploadFile = File(...)):
     try:
         transcript = await elevenlabs_client.transcribe(data, filename)
     except UpstreamError as exc:
-        raise _upstream_http_error(exc) from None
+        raise _upstream_http_error(exc, "transcribe") from None
     return {"transcript": transcript}
 
 
@@ -161,7 +171,7 @@ async def narrate(request: Request, card_id: str):
         try:
             audio_bytes = await elevenlabs_client.synthesize(build_script(card))
         except UpstreamError as exc:
-            raise _upstream_http_error(exc) from None
+            raise _upstream_http_error(exc, "narrate") from None
         _write_atomically(audio_path, audio_bytes)
 
     if card.audio_url != audio_url:

@@ -258,3 +258,46 @@ def test_transcribe_upstream_failure_returns_502(client, monkeypatch):
     response = client.post("/api/transcribe", files={"audio": ("clip.webm", b"data", "audio/webm")})
 
     assert response.status_code == 502
+
+
+async def test_narrate_upstream_failure_is_logged_with_route_and_service(client, storage, monkeypatch, caplog):
+    async def failing(text: str) -> bytes:
+        raise UpstreamError("elevenlabs", "narration failed with HTTP status 500")
+
+    monkeypatch.setattr(elevenlabs_client, "synthesize", failing)
+    card = await card_repository.insert_card(explain_draft())
+
+    with caplog.at_level("DEBUG"):
+        response = client.post(f"/api/library/{card.id}/narrate")
+
+    assert response.status_code == 502
+    errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert len(errors) == 1
+    assert "route=narrate" in errors[0] and "service=elevenlabs" in errors[0] and "error=UpstreamError" in errors[0]
+    assert "Black holes" not in caplog.text
+
+
+def test_transcribe_upstream_failure_is_logged_with_route_and_service(client, monkeypatch, caplog):
+    async def failing(data: bytes, filename: str) -> str:
+        raise UpstreamError("elevenlabs", "transcription failed with HTTP status 500")
+
+    monkeypatch.setattr(elevenlabs_client, "transcribe", failing)
+
+    with caplog.at_level("DEBUG"):
+        response = client.post("/api/transcribe", files={"audio": ("clip.webm", b"audio-bytes", "audio/webm")})
+
+    assert response.status_code == 502
+    errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert len(errors) == 1
+    assert "route=transcribe" in errors[0] and "service=elevenlabs" in errors[0]
+
+
+async def test_narrate_missing_key_is_logged_as_configuration_problem(client, storage, monkeypatch, caplog):
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    card = await card_repository.insert_card(explain_draft())
+
+    with caplog.at_level("DEBUG"):
+        response = client.post(f"/api/library/{card.id}/narrate")
+
+    assert response.status_code == 503
+    assert any("route=narrate" in record.getMessage() and record.levelname == "ERROR" for record in caplog.records)

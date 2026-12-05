@@ -59,6 +59,22 @@ python main.py
 
 Run `docker-compose up --build` from the `backend/` folder.
 
+## Logging
+
+Log records go to the terminal where the backend runs and to a file in `backend/logs/`. The level comes from `logging.logging_level` in `config_file.json`. Each record is one line of `key=value` fields, so it can be searched with grep:
+
+```
+ERROR | job_failed job_id=51a0... mode=explain source_type=text step=reading_source service=nebius error=NotFoundError status=404 model=wrong/model-name seconds=0.60
+ERROR | upstream_failure service=nebius action=chat attempt=1/2 outcome=gave_up error=NotFoundError status=404 model=wrong/model-name
+INFO  | job_started job_id=51a0... mode=explain source_type=text
+INFO  | job_finished job_id=51a0... mode=explain source_type=text seconds=17.40
+```
+
+- `job_started` and `job_finished` (INFO) bracket every job. A failed job writes one `job_failed` line (ERROR) with the job id, mode, source type, the step that was running, the service (`nebius`, `tavily`, `elevenlabs`, `extractor` or `internal`), the exception type, the HTTP status when there is one, and the Nebius model for Nebius failures.
+- The service clients also log where a failure happens: `upstream_failure` at WARNING for a retry and ERROR when giving up. The audio routes log `request_failed` when ElevenLabs fails.
+- Request and response bodies, source text, API keys and the `Authorization` header are never logged.
+- A wrong `NEBIUS_MODEL` shows up as `The nebius model "..." was not found. Check NEBIUS_MODEL.` in the job error and in the log. A rejected key names the variable (`NEBIUS_API_KEY`, `TAVILY_API_KEY` or `ELEVENLABS_API_KEY`) and never the key.
+
 ## Configuration
 
 - `.env` holds secrets and runtime settings. Copy `.env.example` to `.env` and fill in real values. Never commit `.env`.
