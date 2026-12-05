@@ -1,3 +1,19 @@
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from src.models.card_models import LibraryCardDraft
+from src.resources.db import card_repository
+
+
+@pytest.fixture(autouse=True)
+def database(monkeypatch):
+    with tempfile.TemporaryDirectory() as directory:
+        monkeypatch.setenv("DATABASE_PATH", str(Path(directory) / "katalog.db"))
+        yield
+
+
 SERVICE_KEYS = {
     "nebius": "NEBIUS_API_KEY",
     "tavily": "TAVILY_API_KEY",
@@ -72,3 +88,11 @@ def test_cors_allows_configured_origin(client):
     response = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
 
     assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+async def test_health_reports_real_library_count(client):
+    draft = LibraryCardDraft(mode="explain", source_type="text", source_label="x", title="t", summary="s")
+    await card_repository.insert_card(draft)
+    await card_repository.insert_card(draft)
+
+    assert client.get("/api/health").json()["library_count"] == 2
