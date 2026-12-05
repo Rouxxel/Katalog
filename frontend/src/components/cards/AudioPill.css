@@ -1,0 +1,62 @@
+.audio-pill-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+}
+
+.audio-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--accent-aqua);
+  border-radius: 999px;
+  background-color: var(--accent-aqua-soft);
+  color: var(--accent-aqua-deep);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+
+.audio-pill:hover,
+.audio-pill:focus-visible {
+  background-color: rgba(91, 208, 187, 0.3);
+}
+
+.audio-pill[aria-busy="true"] {
+  cursor: progress;
+}
+
+.audio-pill-playing {
+  background-color: rgba(91, 208, 187, 0.28);
+}
+
+.audio-pill-error {
+  border-color: var(--verdict-disputed);
+  color: var(--verdict-disputed);
+  background-color: var(--verdict-disputed-wash);
+}
+
+.audio-pill-icon {
+  display: inline-block;
+  font-size: 0.6rem;
+}
+
+.audio-pill-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.audio-pill-status {
+  font-size: 0.7rem;
+  color: var(--verdict-disputed);
+}
+
+.audio-pill-status:empty {
+  display: none;
+}
