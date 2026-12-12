@@ -11,6 +11,10 @@ if str(BACKEND_DIR) not in sys.path:
 
 # Tests must never need Redis or real API keys.
 os.environ["REDIS_ENABLED"] = "false"
+# load_dotenv() preserves these explicit values. Never open the developer's configured databases during unit tests.
+os.environ["DATABASE_URL"] = ""
+os.environ["MIGRATION_DATABASE_URL"] = ""
+os.environ["RENDER"] = "false"
 
 
 @pytest.fixture(scope="session")
