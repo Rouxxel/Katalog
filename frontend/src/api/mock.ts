@@ -3,6 +3,8 @@
 import { STEP_KEYS, stepLabel } from "../lib/steps.ts";
 import type {
   CardMode,
+  FollowupRequest,
+  FollowupResponse,
   HealthResponse,
   IntakeRequest,
   JobEvent,
@@ -143,6 +145,8 @@ const SEED_CARDS: LibraryCard[] = [
 ];
 
 interface MockJob {
+  parent?: string;
+  reuse?: LibraryCard;
   mode: CardMode;
   sourceType: SourceType;
   label: string;
@@ -150,6 +154,7 @@ interface MockJob {
 }
 
 let cards: LibraryCard[] = [];
+const children = new Map<string, LibraryCard[]>();
 const jobs = new Map<string, MockJob>();
 let jobCounter = 0;
 
@@ -157,6 +162,7 @@ let jobCounter = 0;
 export function resetMockData(): void {
   cards = SEED_CARDS.map((card) => structuredClone(card));
   jobs.clear();
+  children.clear();
   jobCounter = 0;
 }
 
@@ -171,8 +177,30 @@ function matches(card: LibraryCard, filters: LibraryFilters): boolean {
   return haystack.includes(q);
 }
 
-export function mockListLibrary(filters: LibraryFilters): Promise<LibraryCard[]> {
-  return Promise.resolve(cards.filter((card) => matches(card, filters)).map((card) => structuredClone(card)));
+export function mockListLibrary(filters: LibraryFilters, limit = cards.length, offset = 0): Promise<LibraryCard[]> {
+  return Promise.resolve(cards.filter((card) => matches(card, filters)).slice(offset, offset + limit).map((card) => structuredClone(card)));
+}
+
+export async function mockListFollowups(parent: string, limit: number, offset: number) {
+  return structuredClone((children.get(parent) ?? []).slice(offset, offset + limit));
+}
+
+export async function mockStartFollowup(parent: string, input: FollowupRequest): Promise<FollowupResponse> {
+  const { card } = await mockGetCard(parent);
+  const context = (children.get(parent) ?? []).find((child) => child.id === input.context_card_id) ?? card;
+  const question = input.question.toLowerCase();
+  const words = question.match(/[a-z]{4,}/g) ?? [];
+  if (words.length < 2) return { decision: "clarify" };
+  const topic = [card.title, ...card.tags, context.title].join(" ").toLowerCase();
+  if (!words.some((word) => topic.includes(word)) && !/\b(this|that|these|those|it)\b/.test(question)) {
+    return { decision: "new_book" };
+  }
+  const jobId = await mockStartJob({ kind: "json", mode: input.mode, source_type: "text",
+    content: `Further reading on ${card.title}` });
+  const job = jobs.get(jobId)!;
+  job.parent = parent;
+  job.reuse = (children.get(parent) ?? []).find((child) => child.mode === input.mode);
+  return { job_id: jobId };
 }
 
 export function mockGetCard(id: string): Promise<LibraryCardDetail> {
@@ -311,9 +339,10 @@ export function runMockJob(jobId: string, onEvent: (event: JobEvent) => void): (
   });
   timers.push(
     setTimeout(() => {
-      const card = buildCard(job);
-      cards = [card, ...cards];
-      onEvent({ type: "done", data: { card: structuredClone(card) } });
+      const card = job.reuse ?? buildCard(job);
+      if (!job.reuse) cards = [card, ...cards];
+      if (job.parent && !job.reuse) children.set(job.parent, [card, ...(children.get(job.parent) ?? [])]);
+      onEvent({ type: "done", data: { card: structuredClone(card), ...(job.reuse && { reused: true }) } });
     }, MOCK_JOB_DURATION_MS),
   );
   return cancel;

@@ -119,12 +119,12 @@ describe("AudioPill", () => {
     expect(FakeAudio.instances).toHaveLength(0);
   });
 
-  it("plays an existing audio_url without calling narrateCard", async () => {
+  it("resolves even a previously generated URL before playback", async () => {
     render(<AudioPill card={{ id: "1", audio_url: "/static/audio/1.mp3" }} />);
     const button = screen.getByRole("button", { name: "Listen to Archivist" });
     fireEvent.click(button);
     await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
-    expect(narrateCard).not.toHaveBeenCalled();
+    expect(narrateCard).toHaveBeenCalledWith("1");
     expect(FakeAudio.instances[0].src).toBe("/static/audio/1.mp3");
   });
 

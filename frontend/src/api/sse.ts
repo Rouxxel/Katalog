@@ -4,6 +4,7 @@ export type JobStatus = "idle" | "running" | "done" | "error";
 
 export interface JobState {
   status: JobStatus;
+  reused?: boolean;
   steps: StepEvent[];
   card: LibraryCard | null;
   error: string | null;
@@ -32,7 +33,7 @@ export function parseJobEvent(name: string, data: string): JobEvent | null {
     return { type: "step", data: payload as StepEvent };
   }
   if (name === "done" && obj.card && typeof obj.card === "object") {
-    return { type: "done", data: { card: obj.card as LibraryCard } };
+    return { type: "done", data: { card: obj.card as LibraryCard, ...(obj.reused === true && { reused: true }) } };
   }
   if (name === "error" && typeof obj.message === "string") {
     return { type: "error", data: { message: obj.message } };
@@ -47,7 +48,7 @@ export function applyJobEvent(state: JobState, event: JobEvent): JobState {
     case "step":
       return { ...state, status: "running", steps: [...state.steps, event.data] };
     case "done":
-      return { ...state, status: "done", card: event.data.card, error: null };
+      return { ...state, status: "done", card: event.data.card, ...(event.data.reused && { reused: true }), error: null };
     case "error":
       return { ...state, status: "error", error: event.data.message };
   }

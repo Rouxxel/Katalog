@@ -15,6 +15,12 @@ import { resolveRelated } from "./lib/related.ts";
 import "./App.css";
 import "./theme.css";
 
+function setBookUrl(id: string | null) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("book", id); else url.searchParams.delete("book");
+  window.history.replaceState(null, "", url);
+}
+
 export default function App() {
   const [kindMode, setKindMode] = useState<CardMode | "all">("all");
   const [barFilters, setBarFilters] = useState({ source: "all", q: "" } as Pick<
@@ -22,12 +28,14 @@ export default function App() {
     "source" | "q"
   >);
   const filters: LibraryFilters = { mode: kindMode, ...barFilters };
-  const unfiltered = kindMode === "all" && barFilters.source === "all" && barFilters.q.trim() === "";
+
 
   const library = useLibrary(filters);
   const job = useJob();
   const { reset: resetJob, status: jobStatus, card: jobCard } = job;
   const { refresh: refreshLibrary } = library;
+  const [draft, setDraft] = useState<{ question: string; mode: CardMode; key: number } | null>(null);
+  const [reused, setReused] = useState(false);
 
   const [jobMode, setJobMode] = useState<CardMode>("explain");
   const [newId, setNewId] = useState<string | undefined>(undefined);
@@ -42,22 +50,18 @@ export default function App() {
     cardsRef.current = library.cards;
   }, [library.cards]);
 
-  // The counter shows the size of the whole library, not the filtered view.
-  if (unfiltered && !library.loading && !library.error && total !== library.cards.length) {
-    setTotal(library.cards.length);
-  }
 
   useEffect(() => {
     let cancelled = false;
     getHealth()
       .then((health) => {
-        if (!cancelled) setTotal((current) => current ?? health.library_count);
+        if (!cancelled) setTotal(health.library_count);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [library.cards.length]);
 
   const loadRelated = useCallback((card: LibraryCard) => {
     const token = ++openToken.current;
@@ -72,6 +76,8 @@ export default function App() {
   const openCard = useCallback(
     (card: LibraryCard) => {
       setSelected(card);
+      setReused(false);
+      setBookUrl(card.id);
       loadRelated(card);
     },
     [loadRelated],
@@ -80,20 +86,35 @@ export default function App() {
   const closeSheet = useCallback(() => {
     openToken.current += 1;
     setSelected(null);
+    setBookUrl(null);
   }, []);
 
-  // A finished job opens its card at once; the effect below does the follow-up work.
-  if (jobStatus === "done" && jobCard && jobCard.id !== newId) {
-    setNewId(jobCard.id);
-    setSelected(jobCard);
-  }
 
+  const [lastJob, setLastJob] = useState<LibraryCard | null>(null);
+  if (jobCard !== lastJob) {
+    setLastJob(jobCard);
+    if (jobCard) {
+      setSelected(jobCard);
+      setNewId(jobCard.id);
+      setReused(!!job.reused);
+    }
+  }
   useEffect(() => {
     if (jobStatus !== "done" || !jobCard) return;
+    setBookUrl(jobCard.id);
     refreshLibrary();
     loadRelated(jobCard);
     resetJob();
   }, [jobStatus, jobCard, refreshLibrary, loadRelated, resetJob]);
+  useEffect(() => {
+    const id = new URL(window.location.href).searchParams.get("book");
+    if (!id) return;
+    let active = true;
+    const token = openToken.current;
+    getCard(id).then(({ card }) => { if (active && token === openToken.current) openCard(card); })
+      .catch(() => { if (active && token === openToken.current) setBookUrl(null); });
+    return () => { active = false; };
+  }, [openCard]);
   const handleSubmit = (req: IntakeRequest) => {
     setJobMode(req.mode);
     void job.start(req);
@@ -123,7 +144,7 @@ export default function App() {
       <div className="kt-glass-band" aria-hidden="true" />
       <main className="app-main">
         <section className="app-intake" aria-label="Add a specimen">
-          <IntakeDesk onSubmit={handleSubmit} busy={jobStatus === "running"} />
+          <IntakeDesk key={draft?.key ?? 0} initialText={draft?.question} initialMode={draft?.mode} onSubmit={handleSubmit} busy={jobStatus === "running"} />
         </section>
 
         {showProgress && (
@@ -151,12 +172,17 @@ export default function App() {
             </p>
           )}
           <Bookshelf cards={library.cards} onOpen={openCard} newId={newId} filterKey={`${kindMode}|${barFilters.source}|${barFilters.q}`} />
+          {library.more && <button className="app-retry" disabled={library.loading} onClick={library.loadMore}>Load more books</button>}
         </section>
       </main>
       <footer className="kt-colophon" aria-hidden="true">
         <span>❦</span> Katalog &middot; Archivum // Veritas &middot; Est. MMXXVI <span>❦</span>
       </footer>
-      <BookViewer card={selected} related={related && selected && related.forId === selected.id ? related.cards : []} onClose={closeSheet} onOpenRelated={openCard} />
+      <BookViewer onPublished={refreshLibrary} reused={reused} onNewBook={(question, mode) => {
+        closeSheet();
+        setDraft((prev) => ({ question, mode, key: (prev?.key ?? 0) + 1 }));
+        requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".app-intake textarea")?.focus());
+      }} card={selected} related={related && selected && related.forId === selected.id ? related.cards : []} onClose={closeSheet} onOpenRelated={openCard} />
     </>
   );
 }

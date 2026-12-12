@@ -1,5 +1,6 @@
 // UI-only: renders a LibraryCard as a plain-text PDF in the browser. No dependencies, no network.
 import type { LibraryCard } from "../api/types.ts";
+import { collectBookCitations } from "./bookCitations";
 import { expandInlineLists } from "./markdownBlocks.ts";
 
 interface Line {
@@ -75,7 +76,7 @@ function wrap(text: string, size: number, width: number): string[] {
   return out;
 }
 
-function cardLines(card: LibraryCard): Line[] {
+function cardLines(root: LibraryCard, child?: LibraryCard | null): Line[] {
   const lines: Line[] = [];
   const width = PAGE_W - MARGIN * 2;
   const add = (text: string, size = 10.5, bold = false, gap = 6, indent = 0) =>
@@ -83,38 +84,47 @@ function cardLines(card: LibraryCard): Line[] {
       lines.push({ text: t, size, bold, indent, gap: i === 0 ? gap : 0 }),
     );
 
-  add(`${card.call_number}  |  ${card.source_type}  |  ${card.source_label}`, 8.5, false, 0);
-  add(card.title, 20, true, 8);
-  if (card.tags.length) add(card.tags.join(", "), 8.5, false, 4);
-  add(card.summary, 11, false, 12);
+  const { book, answer, sources } = collectBookCitations(root, child);
+  function addCard(card: LibraryCard) {
+    add(`${card.call_number}  |  ${card.source_type}  |  ${card.source_label}`, 8.5, false, 0);
+    add(card.title, 20, true, 8);
+    if (card.tags.length) add(card.tags.join(", "), 8.5, false, 4);
+    add(card.summary, 11, false, 12);
 
-  const sections = card.explanation_sections;
-  if (card.mode === "explain" && sections) {
-    add("Mental Model", 13, true, 16);
-    add(sections.mental_model);
-    add("Deep Dive", 13, true, 16);
-    add(sections.deep_dive);
-    add("What Most People Miss", 13, true, 16);
-    add(sections.nuances_and_misconceptions);
-    add("Curiosity Thread", 13, true, 16);
-    add(sections.curiosity_prompt);
+    const sections = card.explanation_sections;
+    if (card.mode === "explain" && sections) {
+      add("Mental Model", 13, true, 16);
+      add(sections.mental_model);
+      add("Deep Dive", 13, true, 16);
+      add(sections.deep_dive);
+      add("What Most People Miss", 13, true, 16);
+      add(sections.nuances_and_misconceptions);
+      add("Curiosity Thread", 13, true, 16);
+      add(sections.curiosity_prompt);
+    }
+    const report = card.mode === "verify" ? card.verification_report : undefined;
+    if (report) {
+      add(`Overall Verdict: ${report.overall_verdict.replace(/_/g, " ")}`, 13, true, 16);
+      add(report.confidence_note);
+      add("Claim Audit", 13, true, 16);
+      report.claims.forEach((c, i) => {
+        add(`${i + 1}. ${c.claim}`, 11, true, 10);
+        add(`Verdict: ${c.verdict.replace(/_/g, " ")}`, 9, false, 2, 14);
+        add(c.explanation, 10.5, false, 2, 14);
+        if (c.citation_ids.length) add(c.citation_ids.map((n) => `[${n}]`).join(" "), 9, false, 1, 14);
+      });
+      add("Missing Context", 13, true, 16);
+      add(report.missing_context);
+    }
   }
-  const report = card.mode === "verify" ? card.verification_report : undefined;
-  if (report) {
-    add(`Overall Verdict: ${report.overall_verdict.replace(/_/g, " ")}`, 13, true, 16);
-    add(report.confidence_note);
-    add("Claim Audit", 13, true, 16);
-    report.claims.forEach((c, i) => {
-      add(`${i + 1}. ${c.claim}`, 11, true, 10);
-      add(`Verdict: ${c.verdict.replace(/_/g, " ")}`, 9, false, 2, 14);
-      add(c.explanation, 10.5, false, 2, 14);
-    });
-    add("Missing Context", 13, true, 16);
-    add(report.missing_context);
+  addCard(book);
+  if (answer) {
+    add("Follow up", 16, true, 18);
+    addCard(answer);
   }
-  if (card.citations.length) {
+  if (sources.length) {
     add("Sources", 13, true, 16);
-    card.citations.forEach((s) => {
+    sources.forEach((s) => {
       add(`[${s.id}] ${s.title}`, 10, true, 6);
       add(s.url, 9, false, 1, 14);
     });
@@ -123,10 +133,10 @@ function cardLines(card: LibraryCard): Line[] {
 }
 
 /** Builds the PDF file bytes (A4, Helvetica) for a card. */
-export function buildCardPdf(card: LibraryCard): Uint8Array {
+export function buildCardPdf(card: LibraryCard, child?: LibraryCard | null): Uint8Array {
   const pages: Line[][] = [[]];
   let y = PAGE_H - MARGIN;
-  for (const line of cardLines(card)) {
+  for (const line of cardLines(card, child)) {
     const lead = line.size * 1.35;
     if (y - line.gap - lead < MARGIN) {
       pages.push([]);
@@ -176,8 +186,8 @@ export function pdfFileName(card: LibraryCard): string {
 }
 
 /** Builds the PDF and saves it to the device through a temporary download link. */
-export function downloadCardPdf(card: LibraryCard): void {
-  const blob = new Blob([buildCardPdf(card) as BlobPart], { type: "application/pdf" });
+export function downloadCardPdf(card: LibraryCard, child?: LibraryCard | null): void {
+  const blob = new Blob([buildCardPdf(card, child) as BlobPart], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
