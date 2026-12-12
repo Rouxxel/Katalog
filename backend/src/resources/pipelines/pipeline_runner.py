@@ -8,6 +8,7 @@ stored card, or ``error`` with a readable message.
 import time
 from dataclasses import dataclass, replace
 
+from src.models.card_models import ResearchDepth
 from src.resources.db import card_repository
 from src.resources.errors import ExtractionError, UpstreamError
 from src.resources.extractors import (
@@ -20,7 +21,13 @@ from src.resources.extractors import (
     youtube_extractor,
 )
 from src.resources.jobs import job_manager
-from src.resources.pipelines import explain_pipeline, library_decisions, publication, verify_pipeline
+from src.resources.pipelines import (
+    explain_pipeline,
+    library_decisions,
+    publication,
+    scholarly_evidence,
+    verify_pipeline,
+)
 from src.utils.custom_logger import format_fields, log_handler
 
 STEPS: dict[str, list[tuple[str, str]]] = {
@@ -45,6 +52,7 @@ SAFE_EXTRACTION_ERRORS = {
 }
 
 GENERIC_ERROR = "Something went wrong while processing your source. Please try again."
+UPSTREAM_SERVICES = {"nebius", "tavily", "openalex", "elevenlabs"}
 
 
 @dataclass
@@ -60,6 +68,7 @@ class ProcessRequest:
     parent_id: str | None = None
     context_id: str | None = None
     focus: str = ""
+    research_depth: ResearchDepth = "standard"
 
 
 def _publish(job_id: str, event_name: str, data: dict) -> None:
@@ -97,7 +106,7 @@ async def _extract(request: ProcessRequest) -> ExtractedSource:
 def _log_failure(job_id: str, request: ProcessRequest, step: str, seconds: float, exc: Exception) -> None:
     """Write one greppable ERROR line. Only identifiers and exception details, never source text."""
     if isinstance(exc, UpstreamError):
-        service = exc.service if exc.service in {"nebius", "tavily", "elevenlabs"} else "upstream"
+        service = exc.service if exc.service in UPSTREAM_SERVICES else "upstream"
         error = getattr(exc, "cause_type", None) or type(exc).__name__
     elif isinstance(exc, ExtractionError):
         service = "extractor"
@@ -143,7 +152,11 @@ async def run(job_id: str, request: ProcessRequest) -> None:
         # Documents can hit only when their entire extracted content matches a single title/claim.
         # Source-specific notes and external URLs still need independent research.
         candidate = None
-        if not request.note and request.source_type in ("text", "voice", "pdf", "docx"):
+        if (
+            request.research_depth == "standard"
+            and not request.note
+            and request.source_type in ("text", "voice", "pdf", "docx")
+        ):
             candidate = await library_decisions.equivalent(
                 text, mode, excluded, compare=request.source_type in ("text", "voice")
             )
@@ -156,6 +169,8 @@ async def run(job_id: str, request: ProcessRequest) -> None:
             pipeline = explain_pipeline if mode == "explain" else verify_pipeline
             source = replace(source, text=text, label=publication.LABELS[request.source_type])
             extra = {"note": request.note} if request.note else {}
+            if request.research_depth == "scholarly":
+                extra["research_depth"] = request.research_depth
             draft = await pipeline.run(source, report_step, **extra)
             draft = publication.sanitize(draft)
             await publication.review_publication(draft, source.text, request.note or request.content)
@@ -187,11 +202,19 @@ async def run(job_id: str, request: ProcessRequest) -> None:
         _publish(job_id, "error", {"message": message})
     except UpstreamError as exc:
         _log_failure(job_id, request, current_step, time.perf_counter() - started, exc)
+        if exc.service == "openalex":
+            message = (
+                scholarly_evidence.INSUFFICIENT
+                if exc.message == scholarly_evidence.INSUFFICIENT
+                else "Scholarly research could not reach OpenAlex. Try again later or choose Standard."
+            )
+            _publish(job_id, "error", {"message": message})
+            return
         # Only repeat known static reasons or a message constructed from server configuration.
         safe_reason = exc.message if exc.message in {"No sources found", "No checkable claims found"} else ""
         if getattr(exc, "status_code", None) == 404 and exc.service == "nebius":
             safe_reason = "The selected model was not found. Check NEBIUS_MODEL."
-        service = exc.service if exc.service in {"nebius", "tavily", "elevenlabs"} else "upstream"
+        service = exc.service if exc.service in UPSTREAM_SERVICES else "upstream"
         message = f"The {service} service could not complete the request. {safe_reason}".strip()
         _publish(job_id, "error", {"message": message})
     except Exception as exc:

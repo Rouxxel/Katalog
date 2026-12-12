@@ -7,11 +7,11 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from src.models.card_models import FactClaimResult, LibraryCardDraft, VerificationReport
+from src.models.card_models import FactClaimResult, LibraryCardDraft, ResearchDepth, VerificationReport
 from src.resources.clients import nebius_client, tavily_client
 from src.resources.errors import UpstreamError
 from src.resources.extractors import ExtractedSource
-from src.resources.pipelines import library_context, prompts, publication, verdict_guard
+from src.resources.pipelines import library_context, prompts, publication, scholarly_evidence, verdict_guard
 
 MAX_CLAIMS = 5
 MAX_RESULTS_PER_CLAIM = 5
@@ -46,8 +46,34 @@ def _parse_judgment(judgment: dict) -> tuple[str, list[str], str, VerificationRe
     return title, tags, summary, report
 
 
+def _guard_scholarly_claims(
+    report: VerificationReport, claims: list[str], allowed_ids: list[set[int]]
+) -> VerificationReport:
+    judged = {claim.claim.strip(): claim for claim in report.claims}
+    guarded = []
+    for claim, allowed in zip(claims, allowed_ids, strict=True):
+        result = judged.get(claim)
+        ids = [number for number in result.citation_ids if number in allowed] if result else []
+        if result and ids:
+            guarded.append(result.model_copy(update={"citation_ids": ids}))
+        else:
+            guarded.append(FactClaimResult(
+                claim=claim,
+                verdict="UNVERIFIED",
+                explanation="There was insufficient cited evidence from scholarly abstracts for this claim.",
+            ))
+    overall = report.overall_verdict
+    if overall == "VERIFIED" and any(claim.verdict == "UNVERIFIED" for claim in guarded):
+        overall = "UNVERIFIED"
+    return report.model_copy(update={"claims": guarded, "overall_verdict": overall})
+
+
 async def run(
-    source: ExtractedSource, report_step: Callable[[str], Any] | None = None, note: str = ""
+    source: ExtractedSource,
+    report_step: Callable[[str], Any] | None = None,
+    note: str = "",
+    *,
+    research_depth: ResearchDepth = "standard",
 ) -> LibraryCardDraft:
     """Fact-check ``source`` and return a verify-mode card draft.
 
@@ -64,20 +90,28 @@ async def run(
         raise UpstreamError(_SERVICE, "No checkable claims found")
 
     await _report(report_step, "consulting_archives")
-    results_per_claim = await asyncio.gather(
-        *(tavily_client.search(claim, max_results=MAX_RESULTS_PER_CLAIM) for claim in claims)
-    )
-    citations = publication.collect_citations(list(results_per_claim))
-    if citations:
-        # Sources cited by related library cards follow the web results; the search above always runs.
-        library_results = await library_context.collect(claims)
-        citations = publication.collect_citations([library_results], existing=citations)
+    scholarly_ids = None
+    if research_depth == "scholarly":
+        citations, scholarly_ids = await scholarly_evidence.search(claims, MAX_RESULTS_PER_CLAIM)
+    else:
+        results_per_claim = await asyncio.gather(
+            *(tavily_client.search(claim, max_results=MAX_RESULTS_PER_CLAIM) for claim in claims)
+        )
+        citations = publication.collect_citations(results_per_claim)
+        if citations:
+            # Sources cited by related library cards follow the web results; the search above always runs.
+            library_results = await library_context.collect(claims)
+            citations = publication.collect_citations([library_results], existing=citations)
 
     await _report(report_step, "weighing_evidence")
-    system, user, schema_name, schema = prompts.build_verify_judgment_prompt(source.text, claims, citations, note)
+    system, user, schema_name, schema = prompts.build_verify_judgment_prompt(
+        source.text, claims, citations, note, scholarly_ids=scholarly_ids
+    )
     judgment = await nebius_client.chat_json(system, user, schema_name, schema)
     title, tags, summary, report = _parse_judgment(judgment)
-    if not citations:
+    if scholarly_ids is not None:
+        report = _guard_scholarly_claims(report, claims, scholarly_ids)
+    elif not citations:
         report = report.model_copy(
             update={
                 "claims": [
@@ -92,9 +126,20 @@ async def run(
             }
         )
     report = verdict_guard.apply(report, citations)
+    if scholarly_ids is not None:
+        if all(claim.verdict == "UNVERIFIED" for claim in report.claims):
+            summary = "The available scholarly abstracts did not provide enough evidence to verify these claims."
+        elif any(claim.verdict == "UNVERIFIED" for claim in report.claims):
+            summary = "The scholarly abstracts supported a verdict for some claims. Other claims remain unverified."
+        if any(claim.verdict == "UNVERIFIED" for claim in report.claims):
+            report = report.model_copy(update={
+                "confidence_note": summary,
+                "missing_context": "More detailed findings could help assess the unverified claims.",
+            })
 
     return LibraryCardDraft(
         mode="verify",
+        research_depth=research_depth,
         source_type=source.source_type,
         source_label=source.label,
         title=title or source.label,

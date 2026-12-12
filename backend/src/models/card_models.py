@@ -5,6 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 CardMode = Literal["explain", "verify"]
+ResearchDepth = Literal["standard", "scholarly"]
+EvidenceLevel = Literal["abstract", "web_excerpt"]
 SourceType = Literal["text", "url", "pdf", "docx", "youtube", "voice", "image"]
 VerdictStatus = Literal["VERIFIED", "MOSTLY_ACCURATE", "DISPUTED", "MISLEADING", "UNVERIFIED"]
 
@@ -23,6 +25,11 @@ class SourceCitation(BaseModel):
     url: str
     domain: str
     snippet: str
+    doi: str | None = None
+    publication_year: int | None = None
+    publication_type: str | None = None
+    venue: str | None = None
+    evidence_level: EvidenceLevel | None = None
 
 
 class FactClaimResult(BaseModel):
@@ -50,6 +57,7 @@ class LibraryCardDraft(BaseModel):
     """A card before it is stored: no id, call number or creation time yet."""
 
     mode: CardMode
+    research_depth: ResearchDepth = "standard"
     source_type: SourceType
     source_label: str
     title: str

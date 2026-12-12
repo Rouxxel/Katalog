@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 #Other files imports
 from src.core_specs.configuration.config_loader import config_loader
-from src.models.card_models import NOTE_MAX_LENGTH, clean_note
+from src.models.card_models import NOTE_MAX_LENGTH, ResearchDepth, clean_note
 from src.resources.clients import nebius_client
 from src.resources.db import card_repository
 from src.resources.errors import UpstreamError
@@ -56,6 +56,7 @@ class FollowupBody(BaseModel):
     mode: str
     question: str
     context_card_id: str | None = None
+    research_depth: ResearchDepth = "standard"
 
 
 class ProcessBody(BaseModel):
@@ -63,6 +64,7 @@ class ProcessBody(BaseModel):
     source_type: str = ""
     content: str = ""
     note: str | None = None
+    research_depth: ResearchDepth = "standard"
 
 
 def _limit(cfg: dict) -> str:
@@ -91,19 +93,25 @@ def _check_image(extension: str, data: bytes) -> None:
         raise HTTPException(status_code=400, detail="Image input needs NEBIUS_VLM_MODEL to be configured")
 
 
-def _check_keys() -> None:
-    missing = [name for name in REQUIRED_KEYS if not os.getenv(name, "").strip()]
-    if missing:
+def _check_keys(research_depth: ResearchDepth, source_type: str) -> None:
+    keys = REQUIRED_KEYS
+    if research_depth == "scholarly":
+        if not os.getenv("OPENALEX_API_KEY", "").strip():
+            raise HTTPException(status_code=503, detail="Scholarly research is unavailable: OpenAlex is not configured")
+        # Tavily still reads the original page for URL submissions.
+        if source_type != "url":
+            keys = ("NEBIUS_API_KEY",)
+    if any(not os.getenv(name, "").strip() for name in keys):
         raise HTTPException(status_code=503, detail="Processing is unavailable: a required API key is not configured")
 
 
 # This keyed digest coordinates concurrent identical work in the single Render worker. Remove it on completion.
 _active_jobs: dict[bytes, str] = {}
 _digest_key = secrets.token_bytes(32)
-_retries: OrderedDict[tuple[str, bytes], str] = OrderedDict()
+_retries: OrderedDict[tuple[str, ResearchDepth, bytes], str] = OrderedDict()
 
 
-def _retry_key(request):
+def _retry_key(request: Request, research_depth: ResearchDepth):
     raw = request.headers.get("Idempotency-Key")
     if raw is None:
         return None
@@ -113,7 +121,7 @@ def _retry_key(request):
             raise ValueError()
     except ValueError:
         raise HTTPException(status_code=400, detail="Idempotency-Key must be a random UUID v4") from None
-    return request.url.path, hashlib.blake2b(identifier.bytes, key=_digest_key).digest()
+    return request.url.path, research_depth, hashlib.blake2b(identifier.bytes, key=_digest_key).digest()
 
 
 def _existing_job(key):
@@ -136,7 +144,8 @@ def _remember(key, job_id):
 
 def _start_job(process_request: ProcessRequest, retry_key=None) -> dict:
     digest = hashlib.blake2b(key=_digest_key)
-    for part in (process_request.mode, process_request.source_type, process_request.parent_id or "",
+    for part in (process_request.mode, process_request.research_depth, process_request.source_type,
+                 process_request.parent_id or "",
                  process_request.context_id or "", process_request.content, process_request.note):
         encoded = part.encode()
         digest.update(len(encoded).to_bytes(8, "big"))
@@ -180,28 +189,38 @@ async def process(request: Request, body: ProcessBody):
         raise HTTPException(status_code=400, detail="content must not be empty")
     note = _check_note(body.note)
     _check_public_input(body.content, note)
-    key = _retry_key(request)
+    key = _retry_key(request, body.research_depth)
     if previous := _existing_job(key):
         return previous
-    if body.source_type in ("text", "voice") and not note and not all(os.getenv(k, "").strip() for k in REQUIRED_KEYS):
+    if (
+        body.research_depth == "standard"
+        and body.source_type in ("text", "voice")
+        and not note
+        and not all(os.getenv(k, "").strip() for k in REQUIRED_KEYS)
+    ):
         hit = await library_decisions.equivalent(body.content, body.mode, compare=False)
         if hit:
             job_id = job_manager.create_job()
             job_manager.publish(job_id, "done", {"card": hit.model_dump(mode="json"), "reused": True})
             return _remember(key, job_id)
-    _check_keys()
-    submission = ProcessRequest(mode=body.mode, source_type=body.source_type, content=body.content, note=note)
+    _check_keys(body.research_depth, body.source_type)
+    submission = ProcessRequest(
+        mode=body.mode, source_type=body.source_type, content=body.content, note=note,
+        research_depth=body.research_depth,
+    )
     return _start_job(submission, key)
 
 
 @router.post(_process_file["endpoint_route"], status_code=202)
 @SlowLimiter.limit(_limit(_process_file))
-async def process_file(request: Request, file: UploadFile = File(...), mode: str = Form(""), note: str = Form("")
+async def process_file(
+    request: Request, file: UploadFile = File(...), mode: str = Form(""), note: str = Form(""),
+    research_depth: ResearchDepth = Form("standard"),
 ):
     _check_mode(mode)
     clean = _check_note(note)
     _check_public_input(clean)
-    key = _retry_key(request)
+    key = _retry_key(request, research_depth)
     if previous := _existing_job(key):
         return previous
     filename = PurePath((file.filename or "").replace("\\", "/")).name
@@ -221,9 +240,9 @@ async def process_file(request: Request, file: UploadFile = File(...), mode: str
         raise HTTPException(status_code=400, detail="The file is empty")
     if source_type == "image":
         _check_image(extension, data)
-    _check_keys()
+    _check_keys(research_depth, source_type)
     return _start_job(ProcessRequest(mode=mode, source_type=source_type, data=data,
-                                     filename="upload" + extension, note=clean), key)
+                                     filename="upload" + extension, note=clean, research_depth=research_depth), key)
 
 
 @router.get(_events["endpoint_route"])
@@ -250,7 +269,7 @@ async def submit_followup(request: Request, parent_id: str, body: FollowupBody):
     if not 0 < len(question) <= 2000:
         raise HTTPException(status_code=400, detail="A follow-up question must contain 1 to 2000 characters")
     _check_public_input(question)
-    key = _retry_key(request)
+    key = _retry_key(request, body.research_depth)
     if previous := _existing_job(key):
         return previous
     parent = await card_repository.get_card(parent_id)
@@ -263,12 +282,13 @@ async def submit_followup(request: Request, parent_id: str, body: FollowupBody):
         context = await card_repository.get_card(body.context_card_id)
     # A previously published answer linked to this root already passed its topic check.
     # Recognize an unambiguous standalone title or claim without a paid classifier call.
-    already_linked = await library_decisions.known_followup(parent_id, question, body.mode)
-    if already_linked:
-        job_id = job_manager.create_job()
-        job_manager.publish(job_id, "done", {"card": already_linked.model_dump(mode="json"), "reused": True})
-        return _remember(key, job_id)
-    _check_keys()
+    if body.research_depth == "standard":
+        already_linked = await library_decisions.known_followup(parent_id, question, body.mode)
+        if already_linked:
+            job_id = job_manager.create_job()
+            job_manager.publish(job_id, "done", {"card": already_linked.model_dump(mode="json"), "reused": True})
+            return _remember(key, job_id)
+    _check_keys(body.research_depth, "text")
     try:
         decision, focus = await library_decisions.topic(parent, context, question)
     except UpstreamError:
@@ -276,5 +296,8 @@ async def submit_followup(request: Request, parent_id: str, body: FollowupBody):
     if decision != "accept":
         return JSONResponse({"decision": decision}, status_code=200)
     _check_public_input(focus)
-    return _start_job(ProcessRequest(mode=body.mode, source_type="text", content=question, parent_id=parent_id,
-                                     context_id=body.context_card_id, focus=focus), key)
+    submission = ProcessRequest(
+        mode=body.mode, source_type="text", content=question, parent_id=parent_id,
+        context_id=body.context_card_id, focus=focus, research_depth=body.research_depth,
+    )
+    return _start_job(submission, key)

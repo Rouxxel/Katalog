@@ -81,6 +81,7 @@ def write_card(db, draft: LibraryCardDraft, legacy: LibraryCard | None = None):
     columns = [
         "id",
         "mode",
+        "research_depth",
         "source_type",
         "source_label",
         "title",
@@ -103,6 +104,7 @@ def write_card(db, draft: LibraryCardDraft, legacy: LibraryCard | None = None):
     values = [
         UUID(legacy.id) if legacy else uuid4(),
         draft.mode,
+        draft.research_depth,
         draft.source_type,
         draft.source_label,
         draft.title,
