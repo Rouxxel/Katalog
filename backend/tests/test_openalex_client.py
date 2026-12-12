@@ -106,6 +106,32 @@ async def test_search_normalizes_landing_page_urls_and_falls_back_to_openalex_id
     ]
 
 
+@pytest.mark.parametrize("doi_ranks_first", [True, False])
+async def test_search_deduplicates_doi_and_doi_less_records_with_the_same_landing_page(mock_works, doi_ranks_first):
+    works = [
+        _work(
+            1,
+            doi="10.1000/alpha",
+            relevance_score=2 if doi_ranks_first else 1,
+            primary_location={"landing_page_url": "http://WWW.journal.example:80/paper#abstract"},
+        ),
+        _work(
+            2,
+            relevance_score=1 if doi_ranks_first else 2,
+            primary_location={"landing_page_url": "https://www.journal.example/paper"},
+        ),
+        _work(3, relevance_score=0),
+    ]
+    mock_works(lambda _: httpx.Response(200, json={"results": works}))
+
+    results = await openalex_client.search(FIXTURE_QUERY)
+
+    assert [item["title"] for item in results] == [f"Work {1 if doi_ranks_first else 2}", "Work 3"]
+    assert results[0]["url"] == (
+        "https://doi.org/10.1000/alpha" if doi_ranks_first else "https://www.journal.example/paper"
+    )
+
+
 async def test_search_limits_abstract_words_and_chars_and_handles_malformed_indices(mock_works):
     works = [
         None,

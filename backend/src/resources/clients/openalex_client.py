@@ -79,7 +79,7 @@ def _https_url(value: object) -> str:
     return urlunsplit(("https", netloc, url.path or "/", url.query, ""))
 
 
-def _candidate(work: dict) -> dict | None:
+def _candidate(work: dict) -> tuple[dict, set[str]] | None:
     title = _text(work.get("title"))
     if work.get("is_retracted") or work.get("is_pulled") or not title or _WITHDRAWN_TITLE.match(title):
         return None
@@ -114,7 +114,10 @@ def _candidate(work: dict) -> dict | None:
     venue = _text(_mapping(location.get("source")).get("display_name"))
     if venue:
         item["venue"] = venue
-    return item
+    identities = {url}
+    if landing_page:
+        identities.add(landing_page)
+    return item, identities
 
 
 def _rank(work: dict) -> tuple[float, bool]:
@@ -165,10 +168,14 @@ async def search(query: str, max_results: int = 5) -> list[dict]:
     results = []
     seen = set()
     for work in sorted(filter(lambda item: isinstance(item, dict), works[:page_size]), key=_rank, reverse=True):
-        item = _candidate(work)
-        if item is None or item["url"] in seen:
+        candidate = _candidate(work)
+        if candidate is None:
             continue
-        seen.add(item["url"])
+        item, identities = candidate
+        duplicate = not seen.isdisjoint(identities)
+        seen.update(identities)
+        if duplicate:
+            continue
         results.append(item)
         if len(results) == limit:
             break
