@@ -1,6 +1,6 @@
 # Katalog backend
 
-FastAPI service that reads a source (text, article link, PDF, DOCX, YouTube video or transcribed voice), researches it with Tavily and a Nebius language model, stores the result as a card in SQLite and streams progress over server-sent events. It also transcribes recordings and narrates cards with ElevenLabs. The endpoints are listed in [../documentation/API.md](../documentation/API.md) and the design in [../documentation/ARCHITECTURE.md](../documentation/ARCHITECTURE.md).
+FastAPI service that reads a source (text, article link, PDF, DOCX, YouTube video or transcribed voice), researches it with Tavily and a Nebius language model, publishes the result in a shared Postgres library and streams progress over server-sent events. It also transcribes recordings and narrates cards with ElevenLabs. The endpoints are listed in [../documentation/API.md](../documentation/API.md) and the design in [../documentation/ARCHITECTURE.md](../documentation/ARCHITECTURE.md).
 
 ## Project structure
 
@@ -22,7 +22,7 @@ backend/
     resources/
       cache/                    # Optional Redis cache (redis_client.py, redis_service.py)
       clients/                  # nebius_client.py, tavily_client.py, elevenlabs_client.py
-      db/                       # SQLite connection and card repository
+      db/                       # SQLite and Postgres repositories
       extractors/               # text, url, youtube, pdf and docx extractors
       jobs/                     # In-memory job manager and event stream formatting
       pipelines/                # pipeline_runner, explain_pipeline, verify_pipeline, prompts, verdict_guard
@@ -59,12 +59,28 @@ python main.py
 
 Run `docker-compose up --build` from the `backend/` folder.
 
+## Supabase Postgres
+
+1. Create a database in Supabase. Use the direct connection or the session pooler for a long-running Render process, with TLS. Copy the connection URI with an owner role into `MIGRATION_DATABASE_URL` on the migration machine. The web service uses `DATABASE_URL`. [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres).
+2. From `backend/` with its dependencies installed, run `python -m scripts.migrate apply`. The runner locates SQL in the repository-root `migrations/`, applies it in filename order inside a transaction, and checks recorded checksums on reruns.
+3. The migration creates the private `katalog` schema and the `katalog_app` **NOLOGIN** group. Provision a separate login with a generated password through your database administration tooling. Grant it membership using `GRANT katalog_app TO your_runtime_login` as the database administrator. Use that login's TLS connection URI for Render's `DATABASE_URL`. Keep the migration credential on the migration runner.
+4. If you have an older SQLite library, preview its sanitized records locally. Import only explicitly reviewed IDs before the first API startup to preserve catalogue numbers. An ID or number collision rolls back the import; repeating an identical import leaves it unchanged.
+
+```sh
+python -m scripts.migrate preview /path/to/library.db
+python -m scripts.migrate import /path/to/library.db --id REVIEWED_UUID
+```
+
+The server seeds four public sample books. The release keeps generated outputs and parent/result links. Prompts, uploads, original filenames, transcripts and user identities are outside the library schema. Checked inputs and generated text that trigger the publication filter are rejected. Providers receive the data needed to perform their configured operations. Check hosting and provider logging/retention separately.
+
 ## Sources that cannot be read directly
 
-- **Article links.** The server never fetches a link itself. Tavily reads the page. When Tavily cannot read it (some sites block automated readers), the extractor searches Tavily for the words in the link's path, limited to the link's own site, and uses the title and excerpt of the matching result. The card label ends in `(excerpt)`. With no matching result the job fails with "This site does not allow automatic reading. Paste the text of the page instead."
-- **YouTube videos.** The transcript is used when the video has one. Without a transcript, the video title and channel from YouTube's oEmbed endpoint become the source text, so the pipeline researches the topic. The card label ends in `(no transcript)`. If the title cannot be read either, the job fails with "No transcript is available for this video."
+- **Article links.** The server never fetches a link itself. Tavily reads the page. When Tavily cannot read it (some sites block automated readers), the extractor searches Tavily for the words in the link's path, limited to the link's own site, and uses the title and excerpt of the matching result. The published card uses the generic `Web page` label. With no matching result the job fails with "This site does not allow automatic reading. Paste the text of the page instead."
+- **YouTube videos.** The transcript is used when the video has one. Without a transcript, the video title and channel from YouTube's oEmbed endpoint become the source text, so the pipeline researches the topic. The published card uses the generic `YouTube video` label. If the title cannot be read either, the job fails with "No transcript is available for this video."
 
 ## Logging
+
+Uvicorn access logging is disabled by the application startup options. The request limiter derives a short-lived process-local keyed digest of the client address. The public database contains no contributor identity or search-history table.
 
 Log records go to the terminal where the backend runs and to a file in `backend/logs/`. The level comes from `logging.logging_level` in `config_file.json`. Each record is one line of `key=value` fields, so it can be searched with grep:
 
@@ -106,6 +122,9 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `CORS_ORIGINS` | Comma-separated origins allowed by CORS (set it to the frontend domain when hosted) | `http://localhost:5173` | No |
 | `CORS_ORIGIN_REGEX` | Optional regular expression for extra allowed origins, for example `https://katalog-.*\.vercel\.app` for preview deployments | empty | No |
 | `PORT` | Port the server binds to. Hosts such as Render set it. When set, it overrides `network.server_port` | not set | No |
+| `DATABASE_URL` | Remote TLS URI for the application login | unset | Required on Render |
+| `MIGRATION_DATABASE_URL` | Owner URI for the migration CLI | unset | Migration/import only |
+| `TEST_DATABASE_URL` | Separate disposable Postgres database for integration tests | unset | Postgres test suite |
 | `DATABASE_PATH` | SQLite database file, relative to `backend/` | `src/resources/db/katalog.db` | No |
 | `REDIS_ENABLED` | Turn the optional Redis cache on | `false` | No |
 | `REDIS_HOST` | Redis host | `localhost` | Only if Redis is enabled |
@@ -128,7 +147,7 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `API_VERSION` | API version shown in the docs | `1.0.0` | No |
 | `API_DESCRIPTION` | Description shown in the API docs | `Katalog backend API` | No |
 
-`GET /api/health` reports `nebius`, `tavily` and `elevenlabs` as `true` when the matching API key is non-empty. `POST /api/process` and `POST /api/process-file` return 503 when `NEBIUS_API_KEY` or `TAVILY_API_KEY` is empty.
+`GET /api/health` reports `nebius`, `tavily` and `elevenlabs` as `true` when the matching API key is non-empty. Fresh research returns 503 when `NEBIUS_API_KEY` or `TAVILY_API_KEY` is empty.
 
 ### Hosting
 
@@ -149,7 +168,7 @@ python -m pytest
 python -m pytest --cov=src --cov-report=term-missing   # with coverage
 ```
 
-The tests replace the Nebius, Tavily and ElevenLabs clients with mocks, so no keys or network access are needed.
+The research-provider clients are mocked in tests. To exercise migrations, restricted-role access and concurrent persistence, export `TEST_DATABASE_URL` for a local disposable database whose name ends with `_test`. Give the test owner permission to create temporary test databases and the migration role. From `backend/`, run `python -m pytest tests/test_postgres_library.py`. CI supplies an isolated PostgreSQL service.
 
 ## Adding an endpoint
 
@@ -160,7 +179,7 @@ The tests replace the Nebius, Tavily and ElevenLabs clients with mocks, so no ke
 
 ## Seed data
 
-On startup, if the library has no cards, the server loads the cards in `src/resources/seed/seed_cards.json`. The library therefore starts with 4 sample specimens (two explanations and two fact-checks) when that file contains them. Existing libraries are never changed, a missing file is ignored, and invalid entries are skipped with a warning.
+In Postgres mode the service recognizes matching imported samples and fills missing samples. With local SQLite, on startup, if the library has no cards, the server loads the cards in `src/resources/seed/seed_cards.json`. The library therefore starts with 4 sample specimens (two explanations and two fact-checks) when that file contains them. The SQLite loader skips a populated local library.
 
 To regenerate the file from the live pipelines, set `NEBIUS_API_KEY` and `TAVILY_API_KEY` in `.env` and run from `backend/`:
 

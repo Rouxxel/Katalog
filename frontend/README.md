@@ -9,7 +9,7 @@ Run from this folder.
 | Command | Purpose |
 | --- | --- |
 | `npm ci` | Install exact dependencies |
-| `npm run dev` | Dev server on http://localhost:5173 (proxies `/api` and `/static` to http://localhost:8000) |
+| `npm run dev` | Dev server on http://localhost:5173 (proxies `/api`, `/static` and `/health` to http://localhost:8000) |
 | `npm run build` | Typecheck (`tsc -b`) and production build into `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run lint` | ESLint |
@@ -48,9 +48,17 @@ Settings are read from Vite environment variables. Copy `.env.example` to `.env.
 
 For a static demo build, run `VITE_USE_MOCK_API=true npm run build` (on PowerShell, set `$env:VITE_USE_MOCK_API="true"` first).
 
+**Website wake-up.** Set `VITE_BACKEND_KEEPALIVE=true` in the Vercel build environment to call `/health` on page load and every 180 seconds while open. Default off. Mock builds skip these calls.
+
+## Public reader and Chrome
+
+The website lists books in pages of 50. Open a book to get a reloadable URL containing its public ID. Its **Follow up** section loads 20 answers at a time and accepts independent contributions. A question can refer to a selected answer while the original book anchors the topic. If Katalog suggests a new book, the draft stays in memory until you choose to submit it. The reader preserves the publication date of reused books and combines citations at the end of an expanded book and its PDF.
+
+Run `npm run build:sidepanel` from this directory and load `sidepanel_template/dist/` in Chrome. The narrow panel shares intake, result and follow-up components and displays one page at a time. [Extension configuration and smoke check](../sidepanel_template/README.md).
+
 ## API proxy
 
-The app calls relative URLs such as `/api/library`. In development `vite.config.ts` forwards `/api` and `/static` (narration audio) to the backend on http://localhost:8000, so the browser sees one origin and no CORS setup is needed. To use a different backend address, change the `backend` constant in `vite.config.ts`. The proxy only applies to the dev server. A production build needs a web server that forwards the same two paths to the backend.
+The app calls relative URLs such as `/api/library`. In development `vite.config.ts` forwards `/api`, `/static` (narration audio) and `/health` to the backend on http://localhost:8000, so the browser sees one origin and no CORS setup is needed. To use a different backend address, change the `backend` constant in `vite.config.ts`. The proxy only applies to the dev server. A Vercel build uses `VITE_API_BASE_URL` to call the Render origin directly. A same-origin production setup must forward these paths to the API.
 
 Job progress arrives through `GET /api/jobs/{job_id}/events`, read with the browser `EventSource` API and parsed in `src/api/sse.ts`.
 

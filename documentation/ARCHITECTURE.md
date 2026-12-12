@@ -1,6 +1,6 @@
 # Architecture
 
-Katalog is a React single-page app in front of a FastAPI backend. The backend reads a source, asks a language model and a search service to do the research, stores the result as a card in SQLite and streams progress back to the browser.
+Katalog is a React single-page app in front of a FastAPI backend. The backend reads a source, asks a language model and a search service to do the research, publishes the result through FastAPI to Supabase Postgres and streams progress back to the browser.
 
 ## 1. System context
 
@@ -8,7 +8,8 @@ Katalog is a React single-page app in front of a FastAPI backend. The backend re
 flowchart LR
     U["User in the browser"] --> FE["React app (Vite, port 5173)"]
     FE -- "/api and /static" --> BE["FastAPI backend (port 8000)"]
-    BE --> DB[("SQLite database")]
+    BE --> DB[("Supabase Postgres")]
+    PANEL["Chrome side panel"] --> BE
     BE -- "chat completions" --> NB["Nebius Token Factory"]
     BE -- "search and extract" --> TV["Tavily"]
     BE -- "speech to text, text to speech" --> EL["ElevenLabs"]
@@ -79,7 +80,15 @@ The Explain pipeline is shorter: the model finds the topic and up to 3 search qu
 
 After the topic (Explain) or the claims (Verify) are extracted, both pipelines look for earlier library cards about the same subject (ackend/src/resources/pipelines/library_context.py, using ind_related_for_text in the card repository). Matching is strict. Terms are lowercase words of 4 or more letters or digits, minus common filler words. A card qualifies only if it shares at least 2 distinct terms with the text and at least one of them is in its title or tags. Title and tag terms score 3 and summary terms score 1, so hydrochloric acid does not match a card about hydrofluoric acid on the word acid alone.
 
-Only the matched cards' cited web sources are reused, at most 4 sources from 2 cards. They are added after the Tavily results, marked From your library (KAT-0NN):, and de-duplicated by URL. The web search always runs, a card's generated text and verdicts are never passed to the model, and the prompts tell the model to cite a library source only when it directly supports a statement. If the lookup fails, it is logged and skipped.
+During fresh research, the matched cards contribute cited web sources, at most 4 sources from 2 cards. They are added after the Tavily results, marked From your library (KAT-0NN):, and de-duplicated by URL. The web search always runs, a card's generated text and verdicts are never passed to the model, and the prompts tell the model to cite a library source only when it directly supports a statement. If the lookup fails, it is logged and skipped.
+
+### Shared results and topic checks
+
+The library matches transient input against existing public output fields. A strong same-mode title or single-claim match can reuse a book without a provider request. Ambiguous candidates can receive a model comparison; requests for fresh evidence and materially different claims proceed to research. A hit returns the existing ID through the usual SSE completion event. When a fresh run uses citations from a related book, it still evaluates the cited evidence.
+
+A follow-up uses its parent book's published content as the topic anchor. The optional selected answer must be linked to that parent. The API can return `clarify` or `new_book` before starting research. Each finished answer is also a standalone catalogue entry. For an expanded reader or PDF, the client maps local citation IDs into one numbered source list and deduplicates matching URLs.
+
+Only the backend connects to the private database schema, using a bounded connection pool. The web client and Manifest V3 side panel share intake, SSE and book rendering. PostgreSQL persists books and links across backend restarts. Jobs, retry keys and rate-limit counters live in process memory. Narration audio is a regenerable local cache. Local development without a database URL can use SQLite.
 
 ## 4. Card data model
 
@@ -128,7 +137,7 @@ classDiagram
     FactClaimResult ..> SourceCitation : cites by id
 ```
 
-`mode` is `explain` or `verify`. `source_type` is one of `text`, `url`, `pdf`, `docx`, `youtube`, `voice` or `image`. Verdicts are `VERIFIED`, `MOSTLY_ACCURATE`, `DISPUTED`, `MISLEADING` or `UNVERIFIED`. An Explain card has `explanation_sections` and no report. A Verify card has a `verification_report` and no sections. Each card is stored as one JSON document in a `cards` table, with tags in a separate `card_tags` table for search and related cards.
+`mode` is `explain` or `verify`. `source_type` is one of `text`, `url`, `pdf`, `docx`, `youtube`, `voice` or `image`. Verdicts are `VERIFIED`, `MOSTLY_ACCURATE`, `DISPUTED`, `MISLEADING` or `UNVERIFIED`. An Explain card has `explanation_sections` and no report. A Verify card has a `verification_report` and no sections. In Postgres, `katalog.cards` has UUID identity, a unique catalogue sequence, searchable output fields, tags, and JSONB report/section and citation payloads. `katalog.card_followups` stores root/result pairs and link times. The unique pair constraint avoids duplicate links. A new public answer and its link commit in one transaction. Schema migrations live in the root [migrations directory](../migrations/).
 
 ## 5. Backend module layout
 
@@ -162,10 +171,10 @@ Each router reads its path, tag and rate limit from `core_specs/configuration/co
 - **Verdict guard.** A language model can claim a source supports a verdict when it does not. The guard enforces the citation rule in code, so an unsupported verdict can never be stored as anything but `UNVERIFIED`.
 - **Untrusted content in prompts.** Source text, search evidence and extracted claims are wrapped in delimiter tags, angle brackets inside them are escaped, and the system prompt tells the model to treat everything inside the tags as data, not instructions.
 - **Structured model output.** The model client asks for JSON that matches a schema, tolerates fenced or long answers, retries once on malformed output and doubles the token limit once when an answer is cut off.
-- **Optional Redis.** Redis is off by default (`REDIS_ENABLED=false`). When it is off, the cache helpers return empty results, so the app runs with SQLite and memory only.
+- **Optional Redis.** Redis is off by default (`REDIS_ENABLED=false`). When it is off, the cache helpers return empty results, so the primary library uses the configured database directly.
 - **Cached narration.** Audio is written to `backend/static/audio/<card_id>.mp3` the first time it is requested and reused afterwards, which saves speech credits.
-- **Bounded input and jobs.** Source text is cut at 12,000 characters, uploads and recordings are limited to 10 MB, and every endpoint has a per-minute rate limit.
+- **Bounded input and jobs.** Source text is cut at 12,000 characters, uploads and recordings are limited to 10 MB, and research, library and audio routes have per-minute rate limits.
 
 ### Image input
 
-`POST /api/process-file` also accepts PNG, JPEG, WEBP and GIF images. The router checks the file's magic bytes and rejects SVG with `415`. It returns `400` when `NEBIUS_VLM_MODEL` is unset, before any job exists. `image_extractor` sends the image to the Nebius vision model (`nebius_client.describe_image`, the same OpenAI-compatible client) as a base64 data URL in a multimodal message. The system prompt asks for a faithful description plus a verbatim transcription of visible text, and treats text in the image as untrusted content. The answer becomes the `ExtractedSource` text with the file name as its label, and the Explain or Verify pipeline continues as for any other source. The optional note is also passed to the vision model, delimited as untrusted text.
+`POST /api/process-file` also accepts PNG, JPEG, WEBP and GIF images. The router checks the file's magic bytes and rejects SVG with `415`. It returns `400` when `NEBIUS_VLM_MODEL` is unset, before any job exists. `image_extractor` sends the image to the Nebius vision model (`nebius_client.describe_image`, the same OpenAI-compatible client) as a base64 data URL in a multimodal message. The system prompt asks for a faithful description plus a verbatim transcription of visible text, and treats text in the image as untrusted content. The answer becomes the `ExtractedSource` text with a transient extraction label. The public card uses the label `Image`, and the Explain or Verify pipeline continues as for any other source. The optional note is also passed to the vision model, delimited as untrusted text.

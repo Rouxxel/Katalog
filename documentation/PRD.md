@@ -2,8 +2,8 @@
 
 ## 1. Product Overview
 * **Product Name:** Katalog
-* **Tagline:** *Your tactile, fact-checked personal library for deep understanding and verified truth.*
-* **Core Concept:** A web application inspired by the **Utopia Scholastic** aesthetic and historic European libraries that transforms passive information consumption into an active, verifiable personal archive. Users input concepts, claims, news articles, PDFs, YouTube videos, or spoken voice queries, and Katalog either **explains concepts with live web-grounded citations** or **fact-checks claims**—storing every result as an interactive, audio-narrated **Archival Specimen Card**.
+* **Tagline:** *A shared, source-backed library for deep understanding and verified truth.*
+* **Core Concept:** A web application inspired by the **Utopia Scholastic** aesthetic and historic European libraries that transforms passive information consumption into an active, shared public archive. Users input concepts, claims, news articles, PDFs, YouTube videos, or spoken voice queries, and Katalog either **explains concepts with live web-grounded citations** or **fact-checks claims**—storing every result as an interactive, audio-narrated **Archival Specimen Card**.
 * **Hackathon Alignment:**
   * **Design Excellence (35%):** Tactile paper grain textures, warm European library wood/leather browns accented with encyclopedic Royal Blue (`#4575f3`) and digital Aqua/Teal (`#5bd0bb`), editorial serif + archival monospace typography, and physical card transitions.
   * **Creativity & Originality (30%):** Rejects generic dark-mode SaaS AI wrappers in favor of an optimistic, scholarly archival desk where digital verification feels tangible.
@@ -81,11 +81,16 @@ Users select between two primary modes—**Explain** (Royal Blue `#4575f3`) and 
      * **Claim-by-Claim Breakdown:** Each claim paired with its verdict badge, concise evidence synthesis, and clickable Tavily source citations.
      * **Missing Context Note:** Highlights framing omissions or cherry-picked statistics.
 
-### 4.4 Personal Archival Library (Persistence & Discovery)
-* **Card Catalog Grid:** All generated Explanations and Verification Dossiers are saved to the user's library (SQLite/JSON persistence in FastAPI for zero-config hackathon reliability).
+### 4.4 Shared public library and follow-ups
+* **Card Catalog Grid:** Anyone can read published Explain and Verify books in a shared Supabase Postgres library. New libraries start with four sample books. Earlier local outputs can be imported after explicit review.
 * **Filter & Search:** Filter by Mode (`All`, `Explanations`, `Fact-Checks`), Source Type (`Web`, `PDF`, `YouTube`, `Voice/Text`), or search by keyword/tag.
 * **Inspectable Specimen Drawer / Modal:** Clicking any card smoothly opens the full editorial Specimen Sheet with clickable citations, source preview, and margin notes.
-* **Serendipity / Cross-Reference:** Displays related cards in the user's library based on overlapping tags or concepts.
+* **Serendipity / Cross-Reference:** Displays related cards in the public library based on overlapping tags or concepts.
+
+* **Reuse:** An equivalent existing output in the same mode retains its ID and publication date. Requests for fresh evidence or a materially different claim receive fresh research.
+* **Follow up:** Anyone may contribute an independent question inside a book. Completed answers appear as linked, standalone books. The root's published topic anchors every question. A reader can revise a drifting question or carry it to a fresh intake. References remain last in the expanded reader and PDF.
+* **Anonymous contribution:** Both clients display a warning before submission. Inputs, account identifiers and per-reader histories are outside the public data model. The server checks published output for sensitive content. No public edit or delete action is provided.
+* **Chrome side panel:** Submit a source, watch progress, read the output and contribute follow-ups while browsing. Full catalogue browsing belongs to the website.
 
 ### 4.5 Archivist Audio Companion (ElevenLabs TTS)
 * Every Specimen Card includes a **"Listen to Archivist"** button styled with Aqua/Teal (`#5bd0bb`) accents.
@@ -102,7 +107,7 @@ Users select between two primary modes—**Explain** (Royal Blue `#4575f3`) and 
   * **Nebius Token Factory** (OpenAI-compatible SDK pointing to `https://api.tokenfactory.nebius.com/v1/` with JSON schema structured outputs).
   * **Tavily Search API** (`tavily-python` / REST API for real-time web retrieval and source URLs/snippets).
   * **ElevenLabs API** (Speech-to-Text for voice input + Text-to-Speech for Archivist narration).
-* **Storage:** Local SQLite (`aiosqlite` / `sqlite3`) + cached `.mp3` audio files in `/static/audio` so repeat playback during demos is instantaneous.
+* **Storage:** Supabase Postgres for public outputs and book links; SQLite remains available for local development and legacy import. Cached narration files can be regenerated on demand.
 
 ### 5.2 API Contract (FastAPI Endpoints)
 | Method | Endpoint | Purpose | Request / Response Summary |
@@ -111,7 +116,8 @@ Users select between two primary modes—**Explain** (Royal Blue `#4575f3`) and 
 | `POST` | `/api/transcribe` | ElevenLabs STT | Accepts `multipart/form-data` audio blob → returns `{ transcript: string }` |
 | `POST` | `/api/process` | Unified Explain / Verify pipeline | Accepts `{ mode: "explain" \| "verify", source_type: "text" \| "url" \| "youtube", content: string }` → returns saved `LibraryCard` |
 | `POST` | `/api/process-pdf` | PDF Explain / Verify pipeline | Accepts `multipart/form-data` (`file`, `mode`) → extracts PDF text → returns saved `LibraryCard` |
-| `GET` | `/api/library` | Fetch all archived cards | Query params `?mode=&source_type=&q=` → returns `LibraryCard[]` |
+| `GET` | `/api/library` | Page through public cards | Query params `?mode=&source_type=&q=` → returns `LibraryCard[]` |
+| `GET / POST` | `/api/library/{id}/followups` | List public answers or submit an independent question | See [API reference](API.md) for pagination, topic decisions and job events |
 | `GET` | `/api/library/{id}` | Fetch single Specimen Card | Returns full `LibraryCard` + related card IDs |
 | `POST` | `/api/library/{id}/narrate` | ElevenLabs TTS audio | Generates/caches MP3 for card summary → returns `{ audio_url: string }` |
 
@@ -147,7 +153,7 @@ export interface LibraryCard {
   created_at: string;
   mode: CardMode;
   source_type: SourceType;
-  source_label: string; // URL, PDF filename, YouTube title, or "Voice Inquiry"
+  source_label: string; // Public source-type label, such as "Image" or "PDF document"
   title: string;
   tags: string[];
   summary: string;

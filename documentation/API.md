@@ -5,18 +5,21 @@ Base URL during development: `http://localhost:8000`. Interactive docs are serve
 ## Conventions
 
 - Errors are JSON: `{ "detail": "<message>" }`.
-- Every endpoint has a per-minute rate limit per client address. When it is exceeded the response is `429 {"detail": "Request rate limit exceeded. Please try again later."}`.
+- Limited routes use short-lived keyed counters derived from the client address. When it is exceeded the response is `429 {"detail": "Request rate limit exceeded. Please try again later."}`.
 - Request bodies that do not match the expected shape (for example a missing file field, or a wrong query value) return `422`.
 
 | Method | Path | Purpose | Rate limit |
 | --- | --- | --- | --- |
 | GET | `/` | Liveness check | 25/min |
+| GET | `/health` | Lightweight website wake-up; returns `{"status":"ok"}` without a library query | none |
 | GET | `/api/health` | Status, library size, configured services | 60/min |
 | POST | `/api/process` | Start a job from text, a link or a transcript | 10/min |
 | POST | `/api/process-file` | Start a job from a PDF, DOCX or image upload | 10/min |
 | GET | `/api/jobs/{job_id}/events` | Follow a job as an event stream | 30/min |
 | GET | `/api/library` | List and search cards | 60/min |
 | GET | `/api/library/{card_id}` | One card and related card ids | 60/min |
+| GET | `/api/library/{parent_id}/followups` | Page through a book's published answers | 60/min |
+| POST | `/api/library/{parent_id}/followups` | Check topic and submit an independent question | 10/min |
 | POST | `/api/library/{card_id}/narrate` | Create or fetch the card's narration | 10/min |
 | POST | `/api/transcribe` | Turn a recording into text | 10/min |
 | GET | `/static/audio/{card_id}.mp3` | Cached narration audio | none |
@@ -55,6 +58,12 @@ A service flag is `true` when its API key is set. Keys are never returned.
 curl http://localhost:8000/api/health
 ```
 
+## Submission, reuse and privacy
+
+The three submission routes accept an optional `Idempotency-Key` header. Generate a random UUID v4 for each submission and reuse it only when retrying that submission. The API retains recent retry keys in process memory. A clear equivalent book in the requested mode can complete through the same job/event flow with `reused: true`. A request for current evidence or a materially different claim can trigger fresh research.
+
+Inputs are transient. Explain and Verify publish outputs in the shared library. Source labels are generic; published citations must have suitable public URLs. Requests or outputs containing recognized personal or sensitive details can be refused. Do not send personal information.
+
 ## POST /api/process
 
 Starts a background job and returns its id.
@@ -88,7 +97,7 @@ The note is passed to the model as clearly delimited, untrusted text. Explain us
 
 All input checks run before the job is created. Problems with the source itself (an unreadable link, a video without captions) are reported later as an `error` event.
 
-Two fallbacks keep some unreadable sources usable, and both show on the card in `source_label`. When a page cannot be fetched, the excerpt of a search limited to the same site is used and the label ends in `(excerpt)`. When a video has no transcript, its title and channel are used and the label ends in `(no transcript)`. If neither works, the job ends with an `error` event, for example "This site does not allow automatic reading. Paste the text of the page instead."
+Two fallbacks keep some unreadable sources usable. A site-limited excerpt can supply article context, and video title/channel metadata can supply context when captions are unavailable. Publication replaces input-specific labels with generic ones. If neither works, the job ends with an `error` event, for example "This site does not allow automatic reading. Paste the text of the page instead."
 
 ```bash
 curl -X POST http://localhost:8000/api/process \
@@ -128,7 +137,7 @@ curl -X POST http://localhost:8000/api/process-file \
 
 ### Image input
 
-Images are checked by their leading bytes (PNG, JPEG, WEBP or GIF), and the extension must agree that the file is an image. The image is sent to the vision model named by `NEBIUS_VLM_MODEL` as a base64 data URL. The model's description and transcription of any visible text becomes the source text, and the file name is the source label. The card's `source_type` is `image`. If `note` is given, it is also shown to the vision model as untrusted text so the description can focus on it. Without `NEBIUS_VLM_MODEL` the request fails with `400` before a job is created.
+Images are checked by their leading bytes (PNG, JPEG, WEBP or GIF), and the extension must agree that the file is an image. The image is sent to the vision model named by `NEBIUS_VLM_MODEL` as a base64 data URL. The model's description and transcription of any visible text becomes the source text, and the published source label is `Image`. The card's `source_type` is `image`. If `note` is given, it is also shown to the vision model as untrusted text so the description can focus on it. Without `NEBIUS_VLM_MODEL` the request fails with `400` before a job is created.
 
 ## GET /api/jobs/{job_id}/events
 
@@ -151,7 +160,7 @@ Each event is an `event:` line, a `data:` line holding one JSON object, and a bl
 | Event | Data | Notes |
 | --- | --- | --- |
 | `step` | `{ "index", "total", "key", "label" }` | Progress. `index` starts at 1. |
-| `done` | `{ "card": <card> }` | The stored card. Last event. |
+| `done` | `{ "card": <card>, "reused": true or false }` | The public result. Last event. |
 | `error` | `{ "message": "<readable text>" }` | The job failed and no card was stored. Last event. |
 
 Explain jobs have 4 steps: `reading_source`, `consulting_archives`, `drafting_specimen`, `binding_card`. Verify jobs have 5: `reading_source`, `extracting_claims`, `consulting_archives`, `weighing_evidence`, `binding_card`.
@@ -174,7 +183,7 @@ event: step
 data: {"index": 4, "total": 4, "key": "binding_card", "label": "Binding the card"}
 
 event: done
-data: {"card": {"id": "9c1e...", "call_number": "KAT-005", "mode": "explain", "title": "...", "...": "..."}}
+data: {"reused":false,"card": {"id": "9c1e...", "call_number": "KAT-005", "mode": "explain", "title": "...", "...": "..."}}
 ```
 
 A failed job ends with:
@@ -186,7 +195,7 @@ data: {"message": "No transcript is available for this video."}
 
 ## GET /api/library
 
-Returns an array of cards, newest first.
+Returns a page of published cards, newest first.
 
 Query parameters (all optional):
 
@@ -194,6 +203,8 @@ Query parameters (all optional):
 | --- | --- |
 | `mode` | `explain` or `verify` |
 | `source_type` | `text`, `url`, `pdf`, `docx`, `youtube`, `voice` or `image` |
+| `limit` | 1–100, default 50 |
+| `offset` | Nonnegative offset, default 0 |
 | `q` | Up to 200 characters, matched against title, summary and tags |
 
 | Code | Meaning |
@@ -226,9 +237,27 @@ Response `200`:
 curl http://localhost:8000/api/library/9c1e0000000000000000000000000000
 ```
 
+## GET and POST /api/library/{parent_id}/followups
+
+GET returns a JSON array of linked public cards. Its `limit` defaults to 20 (range 1–100) and `offset` defaults to zero. An unknown parent returns 404.
+
+POST accepts a 1–2,000-character `question`, a `mode` of `explain` or `verify`, and an optional `context_card_id` identifying an answer already linked to the parent. The parent always anchors the topic. A previously linked, equivalent answer can complete immediately. Example payload:
+
+```json
+{"question":"How does shading affect this process?","mode":"explain"}
+```
+
+| HTTP status | Response | Client action |
+| --- | --- | --- |
+| 202 | `{"job_id":"…"}` | Subscribe to the job stream. A successful result is readable independently and linked under the parent. |
+| 200 | `{"decision":"new_book"}` | Offer a fresh intake with the draft or let the reader revise it. |
+| 200 | `{"decision":"clarify"}` | Ask the reader to explain how the question relates to this book. |
+
+Both 200 decisions leave the library untouched. A missing parent returns 404, and a context ID unrelated to the parent returns 400. Input checks, service availability and rate limiting also apply.
+
 ## POST /api/library/{card_id}/narrate
 
-Creates a spoken version of the card, or returns the existing one. The script contains the title, the summary and, for Verify cards, the overall verdict and each claim with its verdict, at most 1,200 characters. The audio is saved as `static/audio/<card_id>.mp3` and the card's `audio_url` is updated.
+Creates a spoken version of the card, or returns the existing one. The script contains the title, the summary and, for Verify cards, the overall verdict and each claim with its verdict, at most 1,200 characters. The audio is saved as `static/audio/<card_id>.mp3` and the card's `audio_url` is updated. Resolve this endpoint before playback so an expired local cache can be regenerated after a backend restart.
 
 Response `200`:
 

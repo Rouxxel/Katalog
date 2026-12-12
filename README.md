@@ -1,52 +1,26 @@
 # Katalog
 
-**A personal library where every explanation and every fact-check comes with its sources.**
+**A shared library where every explanation and every fact-check comes with its sources.**
 
-Katalog turns what you read, watch and wonder about into a library of specimen cards. Give it a concept, a claim, an article link, a PDF or Word document, a YouTube video or a spoken question. In **Explain** mode it searches the live web and writes a cited explanation. In **Verify** mode it extracts the claims, looks for evidence and gives each claim a verdict that is backed by real sources. Every result is saved as a card you can search, filter, reopen and listen to.
+Katalog turns what you read, watch and wonder about into a library of specimen cards. Give it a concept, a claim, an article link, a PDF or Word document, a YouTube video or a spoken question. In **Explain** mode it searches the live web and writes a cited explanation. In **Verify** mode it extracts the claims, looks for evidence and gives each claim a verdict that is backed by real sources. Published books are visible to every reader. Open one to read its sources, listen or ask a follow-up. Never submit personal information about yourself or anyone else.
 
 ## Screenshots
 
-The library starts with 4 sample specimens (two explanations and two fact-checks), so every screen below can be explored right after the first start.
+The images below show the website and unpacked Chrome extension with public sample data. The PDF pages come from the reader's export of an expanded book.
 
-![The landing page: hero with the reading-room photo and a link into the catalogue](documentation/screenshots/00-landing.png)
+![Katalog landing page](documentation/screenshots/00-landing.png)
 
-*The landing page at `/`. The catalogue itself lives at `/app`.*
+![Public bookcase with a selected cover](documentation/screenshots/01-library.png)
 
-![The card catalogue: cards shelved as book spines, with one pulled out to show its specimen-card cover](documentation/screenshots/01-library.png)
+![Follow up inside the book, with its privacy hint and published answers](documentation/screenshots/10-followup.png)
 
-*The card catalogue: filters by kind and source, search, and a pulled volume showing its cover.*
-
-![The intake desk in Explain mode with a question typed into the text box](documentation/screenshots/02-intake-explain.png)
-
-*The intake desk in Explain mode.*
-
-![The intake desk in Verify mode with a claim typed into the text box](documentation/screenshots/03-intake-verify.png)
-
-*The intake desk in Verify mode.*
-
-![The progress view during a Verify job, with the first step done and claims being extracted](documentation/screenshots/04-progress.png)
-
-*Live progress streamed over server-sent events while a Verify job runs.*
-
-![An Explain card opened as a book, showing the deep dive with bold list items and citation badges](documentation/screenshots/05-explain-sheet.png)
-
-*An Explain card opened as a book. Markdown from the model (bold, lists) renders on the page.*
-
-![A Verify card for an uploaded image of a viral post: overall verdict Misleading / False and the claim audit](documentation/screenshots/06-verify-sheet.png)
-
-*A Verify card made from an uploaded screenshot of a viral post: overall verdict and claim-by-claim audit with citations.*
-
-![The YouTube tab with a link, an optional question in the note field and the microphone button](documentation/screenshots/07-audio-and-mic.png)
-
-*Links, videos, documents and images accept an optional question or context, typed or dictated.*
-
-![The Image tab in Verify mode with viral-post.png attached and a question in the note field](documentation/screenshots/08-image-input.png)
-
-*Image input: the Nebius vision model reads the image and its visible text. SVG is rejected.*
-
-![A card exported as a PDF, open in the browser's PDF viewer](documentation/screenshots/09-pdf-export.png)
-
-*Any card can be exported as a PDF from the book toolbar.*
+| Website | Reader and export | Chrome side panel |
+| --- | --- | --- |
+| [Explain intake](documentation/screenshots/02-intake-explain.png) | [Explanation about assessing skills](documentation/screenshots/05-explain-sheet.png) | [Compact intake](documentation/screenshots/12-sidepanel-intake.png) |
+| [Verify intake](documentation/screenshots/03-intake-verify.png) | [Great Wall fact-check](documentation/screenshots/06-verify-sheet.png) | [Book result](documentation/screenshots/13-sidepanel-result.png) |
+| [Job progress](documentation/screenshots/04-progress.png) | [Expanded answer](documentation/screenshots/11-expanded-answer.png) | [Follow-up form](documentation/screenshots/14-sidepanel-followup.png) |
+| [Voice and link input](documentation/screenshots/07-audio-and-mic.png) | [Final references](documentation/screenshots/12-final-references.png) | |
+| [Image input](documentation/screenshots/08-image-input.png) | [Exported book](documentation/screenshots/09-pdf-export.png) · [Exported references](documentation/screenshots/15-pdf-references.png) | |
 
 ## Features
 
@@ -54,8 +28,12 @@ The library starts with 4 sample specimens (two explanations and two fact-checks
 - **Many kinds of input.** Pasted text (up to 6,000 characters in the intake desk), web article links, PDF and DOCX uploads (up to 10 MB), YouTube links (transcript is read) and voice (record a question with the microphone button; the transcript fills the text box and is submitted as voice input).
 - **Evidence you can check.** Sources come from Tavily web search. Verdicts without a real citation are downgraded to `UNVERIFIED` by a guard in code, not by the model.
 - **Live progress.** A step by step progress view follows each job over a server-sent event stream.
-- **Library.** Cards are stored in SQLite with a call number, tags and related cards. Filter by mode and source type, or search title, summary and tags. A new library starts with 4 sample specimens loaded from `backend/src/resources/seed/seed_cards.json`.
-- **Narration.** Any card can be read aloud with ElevenLabs. The audio is cached, so each card is synthesized once.
+- **Library.** Supabase Postgres stores published cards with a call number, tags and related cards. Filter by mode and source type, or search title, summary and tags. A new library starts with 4 sample specimens loaded from `backend/src/resources/seed/seed_cards.json`.
+- **Narration.** Any card can be read aloud with ElevenLabs. The API serves cached narration or regenerates it when Render loses the audio file.
+
+- **Follow up.** From a book's contents, open **Follow up** to ask an independent question. Other readers see the published answer under the book and in the catalogue. If the topic changes, choose **Revise question** or **Start a new book**. Starting a book carries the draft to intake for explicit submission.
+- **Reuse.** An equivalent, current result opens with its original publication date. Related books can supply citations during fresh research. The reader and PDF put references after the displayed answers.
+- **Chrome side panel.** Enter a source and read or expand the result beside the current tab. The full catalogue is available on the website. [Build and install the extension](sidepanel_template/README.md).
 
 ## How it works
 
@@ -65,7 +43,9 @@ flowchart TD
     B -- yes --> V["ElevenLabs speech to text"]
     V --> C
     B -- no --> C["Intake and validation"]
-    C --> D["Extraction: read text from the source"]
+    C --> R{"Equivalent published book?"}
+    R -- yes --> H
+    R -- no --> D["Extraction: read text from the source"]
     D --> M{"Mode"}
     M -- Explain --> E1["LLM: find the topic and search queries"]
     E1 --> E2["Tavily search"]
@@ -88,7 +68,7 @@ The backend runs each submission as a background job and streams its progress to
 | Area | Technology |
 | --- | --- |
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic, SlowAPI rate limiting |
-| Storage | SQLite (built in), optional Redis cache (off by default) |
+| Storage | Supabase Postgres with Psycopg 3; local SQLite fallback; optional Redis |
 | Language model | Nebius Token Factory (OpenAI-compatible API) |
 | Web search and URL reading | Tavily |
 | Speech | ElevenLabs (speech to text and text to speech) |
@@ -108,9 +88,11 @@ The backend runs each submission as a background job and streams its progress to
 │   │   ├── resources/       Clients, extractors, pipelines, jobs, database, seed data
 │   │   └── utils/           Logger, rate limiter, validators, helpers
 │   ├── tests/               pytest suite
-│   └── scripts/             Seed generation script
+│   └── scripts/             Migration, import and seed scripts
 ├── frontend/                React single-page app
 │   └── src/                 api, components, hooks, lib
+├── migrations/              Versioned Postgres SQL
+├── sidepanel_template/       Chrome extension shell and packaged output
 ├── documentation/           Architecture, API reference, product and design notes
 └── .github/                 Continuous integration
 ```
@@ -148,7 +130,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The dev server proxies `/api` and `/static` to the backend on port 8000.
+Open http://localhost:5173. The dev server proxies `/api`, `/static` and `/health` to the backend on port 8000.
 
 ### Configuration
 
@@ -156,11 +138,11 @@ Edit `backend/.env` after copying it from `backend/.env.example`. Never commit `
 
 | Key | Where to get it | Needed for |
 | --- | --- | --- |
-| `NEBIUS_API_KEY` | Nebius Token Factory console | Every Explain and Verify job |
+| `NEBIUS_API_KEY` | Nebius Token Factory console | Fresh research and model-assisted comparisons |
 | `TAVILY_API_KEY` | https://app.tavily.com | Web search (both modes) and article links |
 | `ELEVENLABS_API_KEY` | https://elevenlabs.io (profile, API keys) | Voice input and narration |
 
-The full list of settings, with defaults, is in [backend/README.md](backend/README.md#environment-variables). The library, search and health endpoints work without any key.
+The full list of settings, with defaults, is in [backend/README.md](backend/README.md#environment-variables). Reading books requires no research-provider keys.
 
 **Model and voice notes.**
 
@@ -175,14 +157,19 @@ From `backend/`, run `docker-compose up --build`.
 
 The backend runs on [Render](https://render.com) and the frontend on [Vercel](https://vercel.com). Both have free tiers.
 
+### Database on Supabase
+
+Provision a Supabase Postgres database and apply the repository's SQL before the first Render startup. The migration tool uses an owner credential on your workstation or release runner. Render receives a separate restricted login. To include approved older local books, preview and import them before the API seeds its four public samples. [Database setup and migration commands](backend/README.md#supabase-postgres).
+
 ### Backend on Render
 
 1. In Render, choose **New, Blueprint** and select this repository. Render reads `render.yaml` and creates the `katalog-api` web service (Python, root directory `backend`, health check `/api/health`).
-2. Enter the values Render asks for (the table below). Secrets are never stored in `render.yaml`.
+2. For a manually configured Render service, set **Environment → `PYTHON_VERSION=3.12.8`** before building. The blueprint also pins this version. Enter the values Render asks for (the table below). Secrets are never stored in `render.yaml`.
 3. After the first deploy, open `https://<your-service>.onrender.com/api/health` to confirm the API is up and which services have keys.
 
 | Variable | Value | Required |
 | --- | --- | --- |
+| `DATABASE_URL` | TLS Postgres URI for the restricted runtime login | Yes |
 | `NEBIUS_API_KEY` | Nebius Token Factory key | Yes, for Explain and Verify |
 | `TAVILY_API_KEY` | Tavily key | Yes, for Explain and Verify |
 | `ELEVENLABS_API_KEY` | ElevenLabs key | For voice input and narration |
@@ -197,17 +184,20 @@ The backend runs on [Render](https://render.com) and the frontend on [Vercel](ht
 
 1. In Vercel, import this repository and set the **Root Directory** to `frontend`. The Vite preset is detected (build command `npm run build`, output `dist`).
 2. Add the environment variable below, then deploy. `frontend/vercel.json` rewrites every path to `index.html`, so links to a card or page work after a reload.
-3. Copy the Vercel domain into `CORS_ORIGINS` on Render and redeploy the backend.
+3. For the extension, add its installed Chrome origin as described in the [extension guide](sidepanel_template/README.md). Copy the Vercel domain into `CORS_ORIGINS` on Render and redeploy the backend.
 
 | Variable | Value |
 | --- | --- |
 | `VITE_API_BASE_URL` | The Render URL, for example `https://katalog-api.onrender.com` (no trailing slash) |
+| `VITE_BACKEND_KEEPALIVE` | Set `true` to ping immediately and every three minutes while a website tab is open. The default is `false`. Rebuild after changing it. |
 
 ### Free-tier limits
 
 - A free Render service sleeps after a period without traffic. The first request after that takes about a minute while it wakes up.
-- The disk is wiped on every restart and deploy. The library goes back to the 4 sample cards and narration audio is generated again on demand.
-- Requests are rate limited per client IP. Behind Render's proxy the server uses the forwarded client address, so visitors do not share one limit.
+- Postgres keeps published outputs across Render restarts. Temporary files and cached narration can disappear. Opening a book and requesting playback can regenerate its audio.
+- Browser suspension can delay health requests. Closing the page ends its timer. Awake time consumes the Render workspace's free instance-hour allowance. [Render Free](https://render.com/docs/free).
+
+**Hosted smoke check.** Visit `/health` and `/api/health` on Render, open the Vercel site, submit a public sample and reopen its book URL in another browser. Add a follow-up, inspect the final Sources pages and export the PDF. With the website flag enabled, check the Network tab for `/health` on load and after three minutes. Check CORS from both the Vercel and installed extension origins.
 
 ## Tests and lint
 
@@ -228,6 +218,7 @@ The tests use mocks, so they need no API keys and make no network calls to the e
 
 | Symptom | Cause and fix |
 | --- | --- |
+| Render selected Python 3.14 and failed building `pydantic-core` | The pinned dependency lacks a `cp314` Linux wheel. Set `PYTHON_VERSION=3.12.8` in the Render service environment, then choose **Manual Deploy → Clear build cache & deploy**. |
 | `503 Processing is unavailable` | `NEBIUS_API_KEY` or `TAVILY_API_KEY` is empty in `backend/.env`. Set both and restart the backend. |
 | `503 Audio is unavailable` | `ELEVENLABS_API_KEY` is empty. Voice input and narration need it. |
 | `.doc` file is rejected (415) | Only `.pdf` and `.docx` are supported. Save the document as DOCX. |

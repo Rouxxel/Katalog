@@ -179,6 +179,14 @@ body {
 
 ---
 
+### 5.5 Public books and the compact reader
+
+Display the privacy hint beside both intake forms: **Books and follow-ups are public. Never share personal information about yourself or anyone else.** A published book keeps its original date. The reader labels reused books and uses the existing Explain/Verify toggle for new follow-ups.
+
+Use **Follow up** in the contents. Keep related books ahead of this section and sources after the expanded answer. Inline citation pills navigate to the corresponding remapped source. PDF export preserves this order. A drift prompt keeps the draft editable and offers **Start a new book** and **Revise question**.
+
+The Chrome panel uses the single-page reader and compact intake. Keep keyboard navigation, labeled inputs, and clickable references usable at panel width. [Screenshot gallery](../README.md#screenshots).
+
 ## 6. Motion & Micro-Interaction Choreography
 
 * **Card Entrance (`cardSlideIn`):** Newly generated cards enter with a subtle downward settle (`translateY(-12px) scale(0.985)` → `translateY(0) scale(1)`) over `380ms cubic-bezier(0.22, 1, 0.36, 1)`.
