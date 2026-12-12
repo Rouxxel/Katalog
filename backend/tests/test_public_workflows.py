@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from src.api_endpoints.routers.process import process_router
 from src.models.card_models import LibraryCardDraft, SourceCitation
-from src.resources.clients import nebius_client
+from src.resources.clients import nebius_client, tavily_client
 from src.resources.db import card_repository as repo
 from src.resources.db.postgres import connection_options
 from src.resources.errors import ExtractionError
@@ -148,17 +148,108 @@ def test_personal_submissions_leave_no_job_or_public_record(client, monkeypatch,
     assert private not in caplog.text and asyncio.run(repo.count()) == 0
 
 
-@pytest.mark.parametrize("safe", [False, None, "true"])
-def test_release_review_fails_closed_before_publication(client, monkeypatch, safe):
-    # A private name without an email or phone is caught by the semantic release review.
-    monkeypatch.setattr(nebius_client, "chat_json", AsyncMock(return_value={"safe": safe}))
-    monkeypatch.setattr(explain_pipeline, "run", AsyncMock(return_value=book("Marisol Example's private file")))
+@pytest.mark.parametrize("mode", ["explain", "verify"])
+def test_mixed_evidence_publishes_only_eligible_citations(client, monkeypatch, mode):
+    question = "Why does table salt dissolve in water?"
+    claim = "Table salt dissolves in water."
+    safe_url = "https://example.org/chemistry"
+    reddit_url = "https://www.reddit.com/r/chemistry/comments/abc123/ions_in_water/"
+    unsafe_url = "https://example.org/archive?document=chemistry"
+    unsafe_snippet = "Contact reader@example.org for the worksheet."
+    search = AsyncMock(
+        return_value=[
+            {"url": unsafe_url, "title": "Archive"},
+            {"url": safe_url, "title": "Worksheet", "snippet": unsafe_snippet},
+            {
+                "url": safe_url,
+                "title": "Chemistry by Jordan Example",
+                "snippet": "Water surrounds sodium and chloride ions.",
+            },
+            {"url": reddit_url, "title": "Ions in water by u/LabNotesExample", "snippet": "Discussion of ions."},
+        ]
+    )
+    answer = {
+        "title": "Dissolving table salt",
+        "tags": ["chemistry", "water"],
+        "summary": "Water separates sodium and chloride ions [1].",
+    }
+    responses = {
+        "explain_topic": {"topic": "Dissolving table salt", "search_queries": ["salt in water"]},
+        "verify_claims": {"claims": [claim]},
+        "explain_synthesis": answer,
+        "verify_judgment": {
+            **answer,
+            "verification_report": {
+                "overall_verdict": "VERIFIED",
+                "confidence_note": "The source directly addresses the claim.",
+                "missing_context": "None.",
+                "claims": [{"claim": claim, "verdict": "VERIFIED", "explanation": "See [1].", "citation_ids": [1]}],
+            },
+        },
+        "public_release_review": {"safe": True},
+    }
+    model = AsyncMock(side_effect=lambda system, payload, schema_name, schema: responses[schema_name])
+    monkeypatch.setattr(nebius_client, "chat_json", model)
+    monkeypatch.setattr(tavily_client, "search", search)
+
     event, data = terminal(
         client,
-        client.post("/api/process", json={"mode": "explain", "source_type": "text", "content": "Explain shading"}),
+        client.post("/api/process", json={"mode": mode, "source_type": "text", "content": question}),
     )
+
+    assert event == "done", data
+    card = data["card"]
+    assert [(c["id"], c["url"], c["title"]) for c in card["citations"]] == [
+        (1, safe_url, "Chemistry by Jordan Example"),
+        (2, reddit_url, "Ions in water by u/LabNotesExample"),
+    ]
+    prompt = next(
+        call.args[1] for call in model.await_args_list if call.args[2] in {"explain_synthesis", "verify_judgment"}
+    )
+    assert "[1] Chemistry by Jordan Example" in prompt
+    assert "[2] Ions in water by u/LabNotesExample" in prompt and "[3]" not in prompt
+    assert unsafe_url not in prompt and unsafe_snippet not in prompt
+    review = next(call.args for call in model.await_args_list if call.args[2] == "public_release_review")
+    assert "public author names and account handles" in review[0]
+    assert json.loads(review[1])["public_output"]["citations"] == card["citations"]
+    if mode == "verify":
+        assert card["verification_report"]["claims"][0]["citation_ids"] == [1]
+    assert [saved.id for saved in asyncio.run(repo.list_cards())] == [card["id"]]
+
+
+@pytest.mark.parametrize(
+    ("safe", "private_title", "reason"),
+    [
+        (True, "Worksheet from reader@example.org", "unsafe_output"),
+        (False, "Marisol Example's private file", "review_rejected"),
+        (None, "Marisol Example's private file", "review_rejected"),
+        ("true", "Marisol Example's private file", "review_rejected"),
+    ],
+)
+def test_private_drafts_fail_closed_before_publication(client, monkeypatch, caplog, safe, private_title, reason):
+    content = "Explain shading"
+    url = "https://example.org/shading"
+    draft = book(private_title, citations=[SourceCitation(id=1, title="Shading", url=url, domain="", snippet="")])
+
+    async def research(source, report_step):
+        report_step("drafting_specimen")
+        return draft
+
+    reviewer = AsyncMock(return_value={"safe": safe})
+    monkeypatch.setattr(nebius_client, "chat_json", reviewer)
+    monkeypatch.setattr(explain_pipeline, "run", research)
+    response = client.post("/api/process", json={"mode": "explain", "source_type": "text", "content": content})
+    event, data = terminal(client, response)
     assert event == "error" and data["message"] == publication.PRIVACY_MESSAGE
     assert asyncio.run(repo.count()) == 0
+    assert "job_publication_refused" in caplog.text
+    assert f"job_id={response.json()['job_id']}" in caplog.text
+    assert f"step=drafting_specimen reason={reason}" in caplog.text
+    assert all(value not in caplog.text for value in (content, private_title, url))
+    if reason == "unsafe_output":
+        reviewer.assert_not_awaited()
+    else:
+        reviewer.assert_awaited_once()
 
 
 @pytest.mark.parametrize(

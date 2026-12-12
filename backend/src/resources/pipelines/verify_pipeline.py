@@ -4,15 +4,14 @@ import asyncio
 import inspect
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import urlparse
 
 from pydantic import ValidationError
 
-from src.models.card_models import FactClaimResult, LibraryCardDraft, SourceCitation, VerificationReport
+from src.models.card_models import FactClaimResult, LibraryCardDraft, VerificationReport
 from src.resources.clients import nebius_client, tavily_client
 from src.resources.errors import UpstreamError
 from src.resources.extractors import ExtractedSource
-from src.resources.pipelines import library_context, prompts, verdict_guard
+from src.resources.pipelines import library_context, prompts, publication, verdict_guard
 
 MAX_CLAIMS = 5
 MAX_RESULTS_PER_CLAIM = 5
@@ -34,29 +33,6 @@ def _clean_claims(raw: Any) -> list[str]:
         return []
     claims = [item.strip() for item in raw if isinstance(item, str) and item.strip()]
     return claims[:MAX_CLAIMS]
-
-
-def _build_citations(results_per_claim: list[list[dict]]) -> list[SourceCitation]:
-    """Merge search results into one list, de-duplicated by URL and numbered from 1."""
-    citations: list[SourceCitation] = []
-    seen: set[str] = set()
-    for results in results_per_claim:
-        for item in results:
-            url = str(item.get("url") or "").strip()
-            if not url or url in seen:
-                continue
-            seen.add(url)
-            domain = str(item.get("domain") or "") or (urlparse(url).hostname or "").removeprefix("www.")
-            citations.append(
-                SourceCitation(
-                    id=len(citations) + 1,
-                    title=str(item.get("title") or ""),
-                    url=url,
-                    domain=domain,
-                    snippet=str(item.get("snippet") or ""),
-                )
-            )
-    return citations
 
 
 def _parse_judgment(judgment: dict) -> tuple[str, list[str], str, VerificationReport]:
@@ -91,12 +67,11 @@ async def run(
     results_per_claim = await asyncio.gather(
         *(tavily_client.search(claim, max_results=MAX_RESULTS_PER_CLAIM) for claim in claims)
     )
-    web_results = list(results_per_claim)
-    citations = _build_citations(web_results)
+    citations = publication.collect_citations(list(results_per_claim))
     if citations:
         # Sources cited by related library cards follow the web results; the search above always runs.
         library_results = await library_context.collect(claims)
-        citations = _build_citations([*web_results, library_results])
+        citations = publication.collect_citations([library_results], existing=citations)
 
     await _report(report_step, "weighing_evidence")
     system, user, schema_name, schema = prompts.build_verify_judgment_prompt(source.text, claims, citations, note)

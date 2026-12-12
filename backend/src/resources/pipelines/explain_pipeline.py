@@ -6,11 +6,11 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from src.models.card_models import ExplanationSections, LibraryCardDraft, SourceCitation
+from src.models.card_models import ExplanationSections, LibraryCardDraft
 from src.resources.clients import nebius_client, tavily_client
 from src.resources.errors import UpstreamError
 from src.resources.extractors import ExtractedSource
-from src.resources.pipelines import library_context, prompts
+from src.resources.pipelines import library_context, prompts, publication
 
 MAX_QUERIES = 3
 MAX_RESULTS_PER_QUERY = 5
@@ -39,28 +39,6 @@ def _clean_queries(raw: Any, topic: str) -> list[str]:
     if not queries and topic:
         queries.append(topic)
     return queries[:MAX_QUERIES]
-
-
-def _build_citations(result_lists: list[list[dict]]) -> list[SourceCitation]:
-    """Flatten search results, drop repeated URLs and number the rest from 1."""
-    seen: set[str] = set()
-    citations: list[SourceCitation] = []
-    for results in result_lists:
-        for item in results:
-            url = str(item.get("url", "")).strip()
-            if not url or url in seen:
-                continue
-            seen.add(url)
-            citations.append(
-                SourceCitation(
-                    id=len(citations) + 1,
-                    title=str(item.get("title", "")),
-                    url=url,
-                    domain=str(item.get("domain", "")),
-                    snippet=str(item.get("snippet", "")),
-                )
-            )
-    return citations
 
 
 def _strip_unknown_markers(text: str, valid_ids: set[int]) -> str:
@@ -112,12 +90,12 @@ async def run(source: ExtractedSource, report_step: ReportStep, note: str = "") 
     result_lists = await asyncio.gather(
         *(tavily_client.search(query, max_results=MAX_RESULTS_PER_QUERY) for query in queries)
     )
-    web_results = list(result_lists)
-    if not _build_citations(web_results):
+    citations = publication.collect_citations(list(result_lists))
+    if not citations:
         raise UpstreamError("tavily", "No sources found")
     # Sources cited by related library cards follow the web results; the search above always runs.
     library_results = await library_context.collect([topic])
-    citations = _build_citations([*web_results, library_results])
+    citations = publication.collect_citations([library_results], existing=citations)
 
     await _report(report_step, "drafting_specimen")
 

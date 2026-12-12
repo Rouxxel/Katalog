@@ -3,9 +3,11 @@
 import ipaddress
 import json
 import re
+from collections.abc import Sequence
+from enum import StrEnum
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
-from src.models.card_models import LibraryCardDraft
+from src.models.card_models import LibraryCardDraft, SourceCitation
 
 LABELS = {
     "text": "Pasted text",
@@ -28,9 +30,17 @@ _PRIVATE = re.compile(
 _URL = re.compile(r"https?://[^\s<>\"\]]+", re.I)
 
 
+class RefusalReason(StrEnum):
+    PRIVATE_INPUT = "private_input"
+    UNSAFE_OUTPUT = "unsafe_output"
+    COPIED_QUESTION = "copied_question"
+    REVIEW_REJECTED = "review_rejected"
+
+
 class PublicationRefused(ValueError):
-    def __init__(self):
+    def __init__(self, reason: RefusalReason = RefusalReason.UNSAFE_OUTPUT):
         super().__init__(PRIVACY_MESSAGE)
+        self.reason = reason
 
 
 def public_url(url: str) -> str:
@@ -95,15 +105,41 @@ def sanitize(draft: LibraryCardDraft) -> LibraryCardDraft:
     data["source_label"] = LABELS[draft.source_type]
     # Narration endpoints generate audio identifiers from public book IDs only.
     data["audio_url"] = None
-    for citation in data["citations"]:
-        citation["url"] = public_url(citation["url"])
-        citation["domain"] = urlsplit(citation["url"]).hostname.removeprefix("www.")
-    return LibraryCardDraft.model_validate(_clean(data))
+    citations = [_sanitize_citation(citation) for citation in data.pop("citations")]
+    return LibraryCardDraft.model_validate({**_clean(data), "citations": citations})
+
+
+def _sanitize_citation(citation: dict) -> dict:
+    url = public_url(citation["url"])
+    domain = urlsplit(url).hostname.removeprefix("www.")
+    return _clean({**citation, "url": url, "domain": domain})
+
+
+def collect_citations(
+    result_lists: Sequence[list[dict]], *, existing: Sequence[SourceCitation] = ()
+) -> list[SourceCitation]:
+    """Number publishable sources in search order, skipping duplicates after URL normalization."""
+    citations = list(existing)
+    seen = {citation.url for citation in citations}
+    for results in result_lists:
+        for item in results:
+            try:
+                fields = _sanitize_citation({
+                    "url": str(item.get("url") or "").strip(),
+                    "title": str(item.get("title") or ""),
+                    "snippet": str(item.get("snippet") or ""),
+                })
+            except PublicationRefused:
+                continue
+            if fields["url"] not in seen:
+                citations.append(SourceCitation(id=len(citations) + 1, **fields))
+                seen.add(fields["url"])
+    return citations
 
 
 def check_input(value):
     if _PRIVATE.search(value):
-        raise PublicationRefused()
+        raise PublicationRefused(RefusalReason.PRIVATE_INPUT)
 
 
 async def review_publication(draft, source_text, note):
@@ -111,7 +147,7 @@ async def review_publication(draft, source_text, note):
     # A directly copied reader question is itself search history. Keep only generated prose.
     original = note.strip()
     if original.endswith("?") and len(original) >= 12 and original.casefold() in draft.model_dump_json().casefold():
-        raise PublicationRefused()
+        raise PublicationRefused(RefusalReason.COPIED_QUESTION)
     from ..clients import nebius_client
 
     answer = await nebius_client.chat_json(
@@ -119,7 +155,12 @@ async def review_publication(draft, source_text, note):
         "Return safe=true only if no content identifies or describes the contributor or other private individuals, "
         "reveals personal records, contact data, credentials, private URLs/paths or filenames, or reproduces "
         "an identifiable submission or raw reader question. Check all fields, tags and citation snippets. "
-        "Public figures in public evidence and general factual claims are permitted. When uncertain return false.",
+        "Assess what the public output itself reveals. Use the source and note to identify private details or "
+        "copied submissions in that output. Permit public figures in public evidence and general educational "
+        "explanations of the reader's topic. Permit public author names and account handles used for source "
+        "attribution, including public Reddit handles. Permit public source permalinks and post IDs. Keep private "
+        "account ownership, contributor identity, contact details and credentials out of the public output. "
+        "When uncertain about disclosure return false.",
         json.dumps({"public_output": draft.model_dump(mode="json"), "source": source_text, "reader_note": note}),
         "public_release_review",
         {
@@ -130,4 +171,4 @@ async def review_publication(draft, source_text, note):
         },
     )
     if answer.get("safe") is not True:
-        raise PublicationRefused()
+        raise PublicationRefused(RefusalReason.REVIEW_REJECTED)
