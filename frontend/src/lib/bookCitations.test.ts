@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import type { LibraryCard, SourceCitation } from "../api/types";
 import { collectBookCitations } from "./bookCitations";
-import { buildPages } from "../components/book/bookPages";
+import { buildPages, pageOfSource } from "../components/book/bookPages";
 import { buildCardPdf } from "./cardPdf";
 
 const cite = (id: number, url: string): SourceCitation => ({ id, url, title: url, domain: "example.org", snippet: "Source" });
@@ -25,9 +25,12 @@ it("maps card-local markers and claim links without changing the standalone resu
 it("keeps combined sources last in the reader and PDF", () => {
   const pages = buildPages(root, true, child);
   const keys = pages.map((p) => p.key);
-  expect(keys.indexOf("related")).toBeLessThan(keys.indexOf("followup"));
-  expect(keys.indexOf("followup")).toBeLessThan(keys.indexOf("answer-title"));
-  expect(pages[pages.length - 1].kind).toBe("sources");
+  expect(keys.indexOf("related")).toBeLessThan(keys.indexOf("answer-title"));
+  expect(pages.slice(-2).map((page) => page.kind)).toEqual(["followup", "sources"]);
+  expect(pages[keys.indexOf("answer-title")]).toMatchObject({
+    card: { summary: "Second summary [2]" },
+  });
+  expect(pageOfSource(pages, 2)).toBe(pages.length - 1);
   const pdf = new TextDecoder().decode(buildCardPdf(root, child));
   expect(pdf).toContain("Second summary [2]");
   expect(pdf.indexOf("(Follow up)")).toBeLessThan(pdf.indexOf("(Sources)"));

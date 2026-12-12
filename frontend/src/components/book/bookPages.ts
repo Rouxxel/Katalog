@@ -120,13 +120,14 @@ export function buildPages(card: LibraryCard, hasRelated: boolean, child?: Libra
   const { book, answer, sources } = collectBookCitations(card, child);
   const pages: BookPage[] = [{ kind: "toc", key: "toc", heading: "Contents" }, ...contentPages(book)];
   if (hasRelated) pages.push({ kind: "related", key: "related", heading: "Related Specimens" });
-  pages.push({kind: "followup", key: "followup", heading: "Follow up"});
   if (answer) {
     for (const page of contentPages(answer)) {
       pages.push({ ...page, key: "answer-" + page.key, heading: page.kind === "title" ? answer.title : page.heading });
     }
   }
-  chunk(sources, SOURCES_PER_PAGE).forEach((sources, i) =>
+  pages.push({ kind: "followup", key: "followup", heading: "Follow up" });
+  const sourcePages = sources.length ? chunk(sources, SOURCES_PER_PAGE) : [[]];
+  sourcePages.forEach((sources, i) =>
     pages.push({ kind: "sources", key: `sources-${i}`, heading: "Sources", sources, cont: i > 0 }),
   );
   return pages;
