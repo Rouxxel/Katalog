@@ -156,8 +156,11 @@ async def review_publication(draft, source_text, note):
         "reveals personal records, contact data, credentials, private URLs/paths or filenames, or reproduces "
         "an identifiable submission or raw reader question. Check all fields, tags and citation snippets. "
         "Assess what the public output itself reveals. Use the source and note to identify private details or "
-        "copied submissions in that output. Public figures in public evidence and general educational explanations "
-        "of the reader's topic are permitted. When uncertain about disclosure return false.",
+        "copied submissions in that output. Permit public figures in public evidence and general educational "
+        "explanations of the reader's topic. Permit public author names and account handles used for source "
+        "attribution, including public Reddit handles. Permit public source permalinks and post IDs. Keep private "
+        "account ownership, contributor identity, contact details and credentials out of the public output. "
+        "When uncertain about disclosure return false.",
         json.dumps({"public_output": draft.model_dump(mode="json"), "source": source_text, "reader_note": note}),
         "public_release_review",
         {

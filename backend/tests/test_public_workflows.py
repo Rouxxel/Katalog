@@ -153,13 +153,19 @@ def test_mixed_evidence_publishes_only_eligible_citations(client, monkeypatch, m
     question = "Why does table salt dissolve in water?"
     claim = "Table salt dissolves in water."
     safe_url = "https://example.org/chemistry"
+    reddit_url = "https://www.reddit.com/r/chemistry/comments/abc123/ions_in_water/"
     unsafe_url = "https://example.org/archive?document=chemistry"
     unsafe_snippet = "Contact reader@example.org for the worksheet."
     search = AsyncMock(
         return_value=[
             {"url": unsafe_url, "title": "Archive"},
             {"url": safe_url, "title": "Worksheet", "snippet": unsafe_snippet},
-            {"url": safe_url, "title": "Chemistry", "snippet": "Water surrounds sodium and chloride ions."},
+            {
+                "url": safe_url,
+                "title": "Chemistry by Jordan Example",
+                "snippet": "Water surrounds sodium and chloride ions.",
+            },
+            {"url": reddit_url, "title": "Ions in water by u/LabNotesExample", "snippet": "Discussion of ions."},
         ]
     )
     answer = {
@@ -193,12 +199,19 @@ def test_mixed_evidence_publishes_only_eligible_citations(client, monkeypatch, m
 
     assert event == "done", data
     card = data["card"]
-    assert [(c["id"], c["url"], c["title"]) for c in card["citations"]] == [(1, safe_url, "Chemistry")]
+    assert [(c["id"], c["url"], c["title"]) for c in card["citations"]] == [
+        (1, safe_url, "Chemistry by Jordan Example"),
+        (2, reddit_url, "Ions in water by u/LabNotesExample"),
+    ]
     prompt = next(
         call.args[1] for call in model.await_args_list if call.args[2] in {"explain_synthesis", "verify_judgment"}
     )
-    assert "[1] Chemistry" in prompt and "[2]" not in prompt
+    assert "[1] Chemistry by Jordan Example" in prompt
+    assert "[2] Ions in water by u/LabNotesExample" in prompt and "[3]" not in prompt
     assert unsafe_url not in prompt and unsafe_snippet not in prompt
+    review = next(call.args for call in model.await_args_list if call.args[2] == "public_release_review")
+    assert "public author names and account handles" in review[0]
+    assert json.loads(review[1])["public_output"]["citations"] == card["citations"]
     if mode == "verify":
         assert card["verification_report"]["claims"][0]["citation_ids"] == [1]
     assert [saved.id for saved in asyncio.run(repo.list_cards())] == [card["id"]]
