@@ -2,6 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { LibraryCard } from "../../api/types.ts";
+import { listFollowups } from "../../api/client";
+import { usePagedCards } from "../../hooks/useLibrary";
+import { useJob } from "../../hooks/useJob";
+import { FollowupSection } from "./FollowupSection";
 import { splitCitations } from "../../lib/cardText.ts";
 import { downloadCardPdf } from "../../lib/cardPdf.ts";
 import { Markdown } from "../../lib/markdown.tsx";
@@ -15,13 +19,16 @@ import "./Book.css";
 interface BookViewerProps {
   card: LibraryCard | null;
   related: LibraryCard[];
+  reused?: boolean;
+  onNewBook?: (question: string, mode: LibraryCard["mode"]) => void;
+  onPublished?: () => void;
   onClose: () => void;
   onOpenRelated: (card: LibraryCard) => void;
 }
 
 const FLIP_MS = 560;
 const OPEN_MS = 900;
-const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function reducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -44,7 +51,7 @@ export function BookViewer(props: BookViewerProps) {
 
 type Slot = BookPage | { kind: "endpaper"; key: string } | { kind: "blank"; key: string };
 
-function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & { card: LibraryCard }) {
+function OpenBook({ card, related, onClose, onOpenRelated, onNewBook, onPublished, reused }: BookViewerProps & { card: LibraryCard }) {
   const narrow = useNarrow();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -53,7 +60,25 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
   const [highlight, setHighlight] = useState<number | null>(null);
   const [spread, setSpread] = useState(0);
   const flipTimer = useRef<number | null>(null);
-  const pages = useMemo(() => buildPages(card, related.length > 0), [card, related.length]);
+  const [child, setChild] = useState<LibraryCard | null>(null);
+  const [question, setQuestion] = useState("");
+  const [mode, setMode] = useState(card.mode);
+  const job = useJob();
+  const load = useCallback((limit: number, offset: number) => listFollowups(card.id, limit, offset), [card.id]);
+  const books = usePagedCards(load, 20);
+  const refresh = books.refresh;
+  const [lastJob, setLastJob] = useState<LibraryCard | null>(null);
+  const [jumpToAnswer, setJumpToAnswer] = useState(false);
+  if (job.card && job.card !== lastJob) {
+    setLastJob(job.card);
+    setChild(job.card);
+    setQuestion("");
+    setJumpToAnswer(true);
+  }
+  useEffect(() => {
+    if (lastJob) { refresh(); onPublished?.(); }
+  }, [lastJob, refresh, onPublished]);
+  const pages = useMemo(() => buildPages(card, related.length > 0, child), [card, related.length, child]);
   const toc = useMemo(() => tableOfContents(pages), [pages]);
 
   // Wide: [endpaper, ...pages] in pairs. Narrow: one page at a time.
@@ -104,6 +129,13 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
     [go, narrow, per],
   );
 
+  if (jumpToAnswer) {
+    setJumpToAnswer(false);
+    const index = pages.findIndex((p) => p.key === "answer-title");
+    if (index !== -1) setSpread(Math.floor((index + (narrow ? 0 : 1)) / per));
+  }
+  if (spread > lastSpread) setSpread(lastSpread);
+
   const goToSource = useCallback(
     (id: number) => {
       const p = pageOfSource(pages, id);
@@ -127,6 +159,8 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
+      } else if (event.target instanceof HTMLElement && event.target.closest("textarea, input, select") && event.key !== "Tab") {
+        return;
       } else if (event.key === "ArrowRight") {
         goRef.current.go(goRef.current.spread + 1);
       } else if (event.key === "ArrowLeft") {
@@ -232,11 +266,13 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
             )}
           </>
         );
-      case "title":
+      case "title": {
+        const card = slot.card;
         return (
           <>
             <p className="book-kicker">{card.call_number} · {card.source_type} · {card.source_label}</p>
             <h2 className="book-title">{card.title}</h2>
+            <p className="book-kicker">{new Date(card.created_at).toLocaleDateString()}</p>
             <div className="book-essence">{md(card.summary)}</div>
             {slot.verdict && (
               <div className="book-verdict">
@@ -247,6 +283,7 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
             )}
           </>
         );
+      }
       case "prose":
         return (
           <section className={slot.accent ? "book-accent" : undefined}>
@@ -295,6 +332,12 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
             </ul>
           </>
         );
+      case "followup":
+        return <FollowupSection mode={mode} setMode={setMode} question={question} setQuestion={setQuestion}
+          context={child} select={(value) => { setChild(value); if (value) setJumpToAnswer(true); }}
+          books={books} job={job} submit={() => void job.followup(card.id, {
+            question: question.trim(), mode, ...(child && { context_card_id: child.id }),
+          })} newBook={onNewBook && (() => onNewBook(question, mode))} />;
       case "related":
         return (
           <>
@@ -380,8 +423,9 @@ function OpenBook({ card, related, onClose, onOpenRelated }: BookViewerProps & {
         <div className="book-toolbar">
           <span className="book-toolbar-call">{card.call_number}</span>
           <span className="book-toolbar-title">{card.title}</span>
+          {(reused || job.reused) && <span role="status" className="book-kicker">Existing book reused</span>}
           <AudioPill card={card} />
-          <button type="button" className="book-export" aria-label="Export as PDF" title="Download this card as a PDF" onClick={() => downloadCardPdf(card)}>PDF</button>
+          <button type="button" className="book-export" aria-label="Export as PDF" title="Download this card as a PDF" onClick={() => child ? downloadCardPdf(card, child) : downloadCardPdf(card)}>PDF</button>
           <button type="button" className="book-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="book-body">

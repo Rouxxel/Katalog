@@ -60,6 +60,14 @@ export interface HealthResponse {
   services: { nebius: boolean; tavily: boolean; elevenlabs: boolean };
 }
 
+export interface FollowupRequest {
+  question: string;
+  mode: CardMode;
+  context_card_id?: string;
+}
+
+export type FollowupResponse = JobCreated | { decision: "clarify" | "new_book" };
+
 export interface JobCreated {
   job_id: string;
 }
@@ -90,7 +98,7 @@ export interface StepEvent {
 
 export type JobEvent =
   | { type: "step"; data: StepEvent }
-  | { type: "done"; data: { card: LibraryCard } }
+  | { type: "done"; data: { card: LibraryCard; reused?: boolean } }
   | { type: "error"; data: { message: string } };
 
 export type IntakeRequest =

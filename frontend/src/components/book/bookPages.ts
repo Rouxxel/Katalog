@@ -1,10 +1,12 @@
 // UI-only: splits a LibraryCard into book pages. Reads card fields, never calls the API.
+import { collectBookCitations } from "../../lib/bookCitations";
 import { parseBlocks } from "../../lib/markdownBlocks.ts";
 import type { FactClaimResult, LibraryCard, SourceCitation, VerdictStatus } from "../../api/types.ts";
 
 export type BookPage =
   | { kind: "toc"; key: string; heading: string }
-  | { kind: "title"; key: string; heading: string; verdict?: VerdictStatus; note?: string }
+  | { kind: "followup"; key: string; heading: string }
+  | { kind: "title"; card: LibraryCard; key: string; heading: string; verdict?: VerdictStatus; note?: string }
   | { kind: "prose"; key: string; heading: string; text: string; accent?: boolean; cont: boolean }
   | { kind: "claims"; key: string; heading: string; claims: { claim: FactClaimResult; n: number }[]; cont: boolean }
   | { kind: "sources"; key: string; heading: string; sources: SourceCitation[]; cont: boolean }
@@ -77,8 +79,8 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-export function buildPages(card: LibraryCard, hasRelated: boolean): BookPage[] {
-  const pages: BookPage[] = [{ kind: "toc", key: "toc", heading: "Contents" }];
+function contentPages(card: LibraryCard): BookPage[] {
+  const pages: BookPage[] = [];
   const prose = (key: string, heading: string, text: string, accent = false) =>
     splitProse(text).forEach((part, i) =>
       pages.push({ kind: "prose", key: `${key}-${i}`, heading, text: part, accent, cont: i > 0 }),
@@ -89,6 +91,7 @@ export function buildPages(card: LibraryCard, hasRelated: boolean): BookPage[] {
   const noteFits = note !== undefined && note.length + card.summary.length < 900;
   pages.push({
     kind: "title",
+    card,
     key: "title",
     heading: card.title,
     ...(report ? { verdict: report.overall_verdict } : {}),
@@ -110,10 +113,22 @@ export function buildPages(card: LibraryCard, hasRelated: boolean): BookPage[] {
     );
     prose("missing", "Missing Context", report.missing_context);
   }
-  chunk(card.citations, SOURCES_PER_PAGE).forEach((sources, i) =>
+  return pages;
+}
+
+export function buildPages(card: LibraryCard, hasRelated: boolean, child?: LibraryCard | null): BookPage[] {
+  const { book, answer, sources } = collectBookCitations(card, child);
+  const pages: BookPage[] = [{ kind: "toc", key: "toc", heading: "Contents" }, ...contentPages(book)];
+  if (hasRelated) pages.push({ kind: "related", key: "related", heading: "Related Specimens" });
+  pages.push({kind: "followup", key: "followup", heading: "Follow up"});
+  if (answer) {
+    for (const page of contentPages(answer)) {
+      pages.push({ ...page, key: "answer-" + page.key, heading: page.kind === "title" ? answer.title : page.heading });
+    }
+  }
+  chunk(sources, SOURCES_PER_PAGE).forEach((sources, i) =>
     pages.push({ kind: "sources", key: `sources-${i}`, heading: "Sources", sources, cont: i > 0 }),
   );
-  if (hasRelated) pages.push({ kind: "related", key: "related", heading: "Related Specimens" });
   return pages;
 }
 
@@ -123,7 +138,7 @@ export function tableOfContents(pages: BookPage[]): { heading: string; page: num
   const out: { heading: string; page: number }[] = [];
   pages.forEach((p, i) => {
     if (p.kind === "toc") return;
-    const label = p.kind === "title" ? "Title & Essence" : p.heading;
+    const label = p.key === "title" ? "Title & Essence" : p.heading;
     if (seen.has(label)) return;
     seen.add(label);
     out.push({ heading: label, page: i + 1 });

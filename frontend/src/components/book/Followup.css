@@ -1,0 +1,6 @@
+.book-followups form { display: grid; gap: .65rem; }
+.book-followups textarea { width: 100%; font: inherit; color: inherit; background: var(--bg-paper-raised); border: 1px solid var(--border-brass); padding: .5em; }
+.book-followups ul { padding-inline-start: 1.15em; }
+.book-followups li { margin-block: .4em; }
+.book-followups button:not(.mode-toggle-btn):not(.intake-submit) { color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.privacy-hint { font-size: .85rem; line-height: 1.4; margin-block: .5rem; }

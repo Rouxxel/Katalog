@@ -6,6 +6,8 @@ import type { LibraryCard } from "./api/types.ts";
 vi.mock("./api/client.ts", () => ({
   startJob: vi.fn(),
   listLibrary: vi.fn(),
+  listFollowups: vi.fn().mockResolvedValue([]),
+  startFollowup: vi.fn(),
   getCard: vi.fn(),
   getHealth: vi.fn(),
   narrateCard: vi.fn(),
@@ -60,6 +62,7 @@ const mocked = vi.mocked(client);
 beforeEach(() => {
   vi.stubGlobal("EventSource", FakeEventSource);
   FakeEventSource.last = null;
+  window.history.replaceState(null, "", "/");
   mocked.listLibrary.mockResolvedValue([makeCard("1", "Existing specimen")]);
   mocked.getHealth.mockResolvedValue({
     status: "ok",
@@ -85,6 +88,46 @@ async function submitText() {
   await waitFor(() => expect(FakeEventSource.last).not.toBeNull());
   return FakeEventSource.last as FakeEventSource;
 }
+
+describe("public follow-ups", () => {
+  async function openForm() {
+    window.innerWidth = 480;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("reduce") })) as typeof window.matchMedia;
+    window.history.replaceState(null, "", "/?book=parent");
+    render(<App />);
+    const contents = await screen.findByRole("button", { name: /Follow up/ });
+    fireEvent.click(contents);
+    return screen.getByLabelText("Ask a question about this book");
+  }
+  it("offers a separate, prefilled book without submitting the private draft", async () => {
+    mocked.startFollowup.mockResolvedValue({ decision: "new_book" });
+    const field = await openForm();
+    fireEvent.change(field, { target: { value: "A separate topic" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask follow-up" }));
+    expect(await screen.findByRole("button", { name: "Revise question" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new book" }));
+    expect((screen.getByLabelText("Text to catalog") as HTMLTextAreaElement).value).toBe("A separate topic");
+    expect(mocked.startJob).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("");
+  });
+  it("retains the original book ID when following up on a published answer", async () => {
+    const child = makeCard("child", "A published answer");
+    mocked.listFollowups.mockResolvedValue([child]);
+    mocked.startFollowup.mockResolvedValue({ job_id: "follow-up-job" });
+    await openForm();
+    fireEvent.click(await screen.findByRole("button", { name: child.title }));
+    await screen.findByRole("heading", { name: child.title });
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    fireEvent.change(screen.getByLabelText("Ask a question about this book"), { target: { value: "How does that work?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask follow-up" }));
+    expect(mocked.startFollowup).toHaveBeenCalledWith("parent", { context_card_id: "child", question: "How does that work?", mode: "explain" });
+    await waitFor(() => expect(FakeEventSource.last).not.toBeNull());
+    act(() => FakeEventSource.last?.emit("done", { card: makeCard("third", "Further evidence"), reused: true }));
+    await screen.findByRole("heading", { name: "Further evidence" });
+    expect(screen.getByText("Existing book reused")).toBeTruthy();
+    expect(window.location.search).toBe("?book=parent");
+  });
+});
 
 describe("App", () => {
   it("opens the sheet for the new card after a done event", async () => {

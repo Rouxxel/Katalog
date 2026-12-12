@@ -12,12 +12,15 @@ import type { IntakeTab } from "../../lib/intake.ts";
 import { isRecordingSupported } from "../../hooks/useRecorder.ts";
 import { FileDrop } from "./FileDrop.tsx";
 import { MicButton } from "./MicButton.tsx";
+import { PrivacyHint } from "./PrivacyHint";
 import { ModeToggle } from "./ModeToggle.tsx";
 import "./Intake.css";
 
 interface IntakeDeskProps {
   onSubmit: (req: IntakeRequest) => void;
   busy: boolean;
+  initialText?: string;
+  initialMode?: CardMode;
   /** Optional slot beside the textarea (e.g. a microphone button). */
   micSlot?: ReactNode;
 }
@@ -37,11 +40,11 @@ const URL_COPY = {
   youtube: { label: "YouTube link", placeholder: "https://www.youtube.com/watch?v=..." },
 } as const;
 
-export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
+export function IntakeDesk({ onSubmit, busy, micSlot, initialText = "", initialMode = "explain" }: IntakeDeskProps) {
   const baseId = useId();
-  const [mode, setMode] = useState<CardMode>("explain");
+  const [mode, setMode] = useState<CardMode>(initialMode);
   const [tab, setTab] = useState<IntakeTab>("text");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -124,6 +127,7 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
         <div className="intake-head">
           <h2 className="intake-title">Intake desk</h2>
           <ModeToggle
+            disabled={busy}
             mode={mode}
             onChange={(next) => {
               setMode(next);
@@ -245,6 +249,7 @@ export function IntakeDesk({ onSubmit, busy, micSlot }: IntakeDeskProps) {
           </p>
         )}
 
+        <PrivacyHint />
         <div className="intake-actions">
           <button type="submit" className={`intake-submit intake-submit-${mode}`} disabled={busy || empty}>
             {submitLabel}

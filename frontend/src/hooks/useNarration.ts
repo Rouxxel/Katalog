@@ -79,25 +79,23 @@ export function useNarration(card: NarrationSubject) {
       updateStatus("idle");
       return;
     }
-    if (current && entry) {
+    if (current && entry && status !== "error") {
       await play(current, entry);
       return;
     }
 
-    let url = card.audio_url;
-    if (!url) {
-      loadingRef.current = true;
-      updateStatus("loading");
-      try {
-        url = (await narrateCard(card.id)).audio_url;
-      } catch {
-        loadingRef.current = false;
-        updateStatus("error");
-        return;
-      }
+    let url: string;
+    loadingRef.current = true;
+    updateStatus("loading");
+    try {
+      url = (await narrateCard(card.id)).audio_url;
+    } catch {
       loadingRef.current = false;
-      if (!mountedRef.current) return;
+      updateStatus("error");
+      return;
     }
+    loadingRef.current = false;
+    if (!mountedRef.current) return;
 
     const audio = new Audio(audioUrl(url));
     const created: ActiveNarration = { audio, setStatus: updateStatus };
@@ -112,7 +110,7 @@ export function useNarration(card: NarrationSubject) {
     audioRef.current = audio;
     entryRef.current = created;
     await play(audio, created);
-  }, [card.audio_url, card.id, play, status, updateStatus]);
+  }, [card.id, play, status, updateStatus]);
 
   return {
     status,

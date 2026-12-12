@@ -1,4 +1,6 @@
 import type {
+  FollowupRequest,
+  FollowupResponse,
   HealthResponse,
   IntakeRequest,
   JobCreated,
@@ -15,6 +17,8 @@ import {
   mockGetHealth,
   mockJobEventsUrl,
   mockListLibrary,
+  mockListFollowups,
+  mockStartFollowup,
   mockNarrateCard,
   mockStartJob,
   mockTranscribeAudio,
@@ -88,19 +92,35 @@ export async function startJob(req: IntakeRequest): Promise<string> {
   return created.job_id;
 }
 
-export function libraryQuery(filters: LibraryFilters): string {
+export function libraryQuery(filters: LibraryFilters, limit?: number, offset = 0): string {
   const params = new URLSearchParams();
   if (filters.mode !== "all") params.set("mode", filters.mode);
   if (filters.source !== "all") params.set("source_type", filters.source);
   const q = filters.q.trim();
   if (q) params.set("q", q);
+  if (limit !== undefined) { params.set("limit", String(limit)); params.set("offset", String(offset)); }
   const qs = params.toString();
   return qs ? `?${qs}` : "";
 }
 
-export function listLibrary(filters: LibraryFilters): Promise<LibraryCard[]> {
-  if (isMockMode()) return mockListLibrary(filters);
-  return request<LibraryCard[]>(`/library${libraryQuery(filters)}`);
+export function listLibrary(filters: LibraryFilters, limit?: number, offset = 0): Promise<LibraryCard[]> {
+  if (isMockMode()) return mockListLibrary(filters, limit, offset);
+  return request<LibraryCard[]>(`/library${libraryQuery(filters, limit, offset)}`);
+}
+
+export function listFollowups(parent: string, limit = 20, offset = 0): Promise<LibraryCard[]> {
+  if (isMockMode()) return mockListFollowups(parent, limit, offset);
+  return request(`/library/${encodeURIComponent(parent)}/followups?limit=${limit}&offset=${offset}`);
+}
+
+export function startFollowup(parent: string, input: FollowupRequest): Promise<FollowupResponse> {
+  if (isMockMode()) {
+    installMockEventSource();
+    return mockStartFollowup(parent, input);
+  }
+  return request(`/library/${encodeURIComponent(parent)}/followups`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+  });
 }
 
 export function getCard(id: string): Promise<LibraryCardDetail> {
