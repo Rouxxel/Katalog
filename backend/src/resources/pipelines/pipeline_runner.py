@@ -99,7 +99,7 @@ def _log_failure(job_id: str, request: ProcessRequest, step: str, seconds: float
     if isinstance(exc, UpstreamError):
         service = exc.service if exc.service in {"nebius", "tavily", "elevenlabs"} else "upstream"
         error = getattr(exc, "cause_type", None) or type(exc).__name__
-    elif isinstance(exc, (ExtractionError, publication.PublicationRefused)):
+    elif isinstance(exc, ExtractionError):
         service = "extractor"
         error = type(exc).__name__
     else:
@@ -169,7 +169,17 @@ async def run(job_id: str, request: ProcessRequest) -> None:
         log_handler.info(
             "job_finished " + format_fields(job_id=job_id, mode=mode, source_type=request.source_type, seconds=seconds)
         )
-    except publication.PublicationRefused:
+    except publication.PublicationRefused as exc:
+        log_handler.warning(
+            "job_publication_refused "
+            + format_fields(
+                job_id=job_id,
+                mode=mode,
+                source_type=request.source_type,
+                step=current_step,
+                reason=exc.reason.value,
+            )
+        )
         _publish(job_id, "error", {"message": publication.PRIVACY_MESSAGE})
     except ExtractionError as exc:
         _log_failure(job_id, request, current_step, time.perf_counter() - started, exc)
