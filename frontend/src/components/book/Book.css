@@ -375,3 +375,9 @@
 @media (prefers-reduced-motion: reduce) {
   .shelf-slot, .book-cover, .book-dialog, .book-backdrop, .book-leaf, .book-single, .cover-empty-mark, .book-spine-new { animation: none !important; }
 }
+
+.book-source-metadata {
+  margin-top: 0.3em;
+  font-size: 0.8em;
+  overflow-wrap: anywhere;
+}

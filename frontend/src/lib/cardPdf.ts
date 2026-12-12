@@ -1,6 +1,6 @@
 // UI-only: renders a LibraryCard as a plain-text PDF in the browser. No dependencies, no network.
 import type { LibraryCard } from "../api/types.ts";
-import { collectBookCitations } from "./bookCitations";
+import { citationMetadata, collectBookCitations } from "./bookCitations";
 import { expandInlineLists } from "./markdownBlocks.ts";
 
 interface Line {
@@ -88,6 +88,7 @@ function cardLines(root: LibraryCard, child?: LibraryCard | null): Line[] {
   function addCard(card: LibraryCard) {
     add(`${card.call_number}  |  ${card.source_type}  |  ${card.source_label}`, 8.5, false, 0);
     add(card.title, 20, true, 8);
+    if (card.research_depth === "scholarly") add("Scholarly research", 8.5, false, 4);
     if (card.tags.length) add(card.tags.join(", "), 8.5, false, 4);
     add(card.summary, 11, false, 12);
 
@@ -127,6 +128,7 @@ function cardLines(root: LibraryCard, child?: LibraryCard | null): Line[] {
     sources.forEach((s) => {
       add(`[${s.id}] ${s.title}`, 10, true, 6);
       add(s.url, 9, false, 1, 14);
+      for (const item of citationMetadata(s)) add(item, 9, false, 1, 14);
     });
   }
   return lines;

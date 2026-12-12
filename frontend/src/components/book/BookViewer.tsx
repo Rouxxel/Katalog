@@ -1,11 +1,12 @@
 // UI-only replacement for the SpecimenSheet drawer: same props, shows the card as a book.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { LibraryCard } from "../../api/types.ts";
+import type { LibraryCard, ResearchDepth } from "../../api/types.ts";
 import { listFollowups } from "../../api/client";
 import { usePagedCards } from "../../hooks/useLibrary";
 import { useJob } from "../../hooks/useJob";
 import { FollowupSection } from "./FollowupSection";
+import { citationMetadata } from "../../lib/bookCitations";
 import { splitCitations } from "../../lib/cardText.ts";
 import { downloadCardPdf } from "../../lib/cardPdf.ts";
 import { Markdown } from "../../lib/markdown.tsx";
@@ -20,7 +21,7 @@ interface BookViewerProps {
   card: LibraryCard | null;
   related: LibraryCard[];
   reused?: boolean;
-  onNewBook?: (question: string, mode: LibraryCard["mode"]) => void;
+  onNewBook?: (question: string, mode: LibraryCard["mode"], depth: ResearchDepth) => void;
   onPublished?: () => void;
   onClose: () => void;
   onOpenRelated: (card: LibraryCard) => void;
@@ -63,6 +64,7 @@ function OpenBook({ card, related, onClose, onOpenRelated, onNewBook, onPublishe
   const [child, setChild] = useState<LibraryCard | null>(null);
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState(card.mode);
+  const [depth, setDepth] = useState<ResearchDepth>("standard");
   const job = useJob();
   const load = useCallback((limit: number, offset: number) => listFollowups(card.id, limit, offset), [card.id]);
   const books = usePagedCards(load, 20);
@@ -273,7 +275,7 @@ function OpenBook({ card, related, onClose, onOpenRelated, onNewBook, onPublishe
           <>
             <p className="book-kicker">{card.call_number} · {card.source_type} · {card.source_label}</p>
             <h2 className="book-title">{card.title}</h2>
-            <p className="book-kicker">{new Date(card.created_at).toLocaleDateString()}</p>
+            <p className="book-kicker">{new Date(card.created_at).toLocaleDateString()}{card.research_depth === "scholarly" && " ? Scholarly research"}</p>
             <div className="book-essence">{md(card.summary)}</div>
             {slot.verdict && (
               <div className="book-verdict">
@@ -323,29 +325,34 @@ function OpenBook({ card, related, onClose, onOpenRelated, onNewBook, onPublishe
               <p className="book-prose">No sources cited.</p>
             ) : (
               <ul className="book-sources">
-                {slot.sources.map((s) => (
-                  <li key={s.id} className={highlight === s.id ? "book-source-highlight" : undefined}>
-                    <span className="book-source-num">[{s.id}]</span>
-                    <div>
-                      <a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a>
-                      <div className="book-source-domain">{s.domain}</div>
-                      <p className="book-source-snippet">{s.snippet}</p>
-                    </div>
-                  </li>
-                ))}
+                {slot.sources.map((s) => {
+                  const metadata = citationMetadata(s);
+                  return (
+                    <li key={s.id} className={highlight === s.id ? "book-source-highlight" : undefined}>
+                      <span className="book-source-num">[{s.id}]</span>
+                      <div>
+                        <a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a>
+                        <div className="book-source-domain">{s.domain}</div>
+                        {metadata.length > 0 && <div className="book-source-metadata">{metadata.join(" ? ")}</div>}
+                        <p className="book-source-snippet">{s.snippet}</p>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </>
         );
       case "followup":
-        return <FollowupSection mode={mode} setMode={setMode} question={question} setQuestion={setQuestion}
+        return <FollowupSection mode={mode} setMode={setMode} depth={depth} setDepth={setDepth} question={question} setQuestion={setQuestion}
           context={child} select={(value) => {
             setChild(value);
             setJumpTarget(value ? "answer-title" : "followup");
           }}
           books={books} job={job} submit={() => void job.followup(card.id, {
-            question: question.trim(), mode, ...(child && { context_card_id: child.id }),
-          })} newBook={onNewBook && (() => onNewBook(question, mode))} />;
+            question: question.trim(), mode, ...(depth === "scholarly" ? { research_depth: depth } : {}),
+            ...(child && { context_card_id: child.id }),
+          })} newBook={onNewBook && (() => onNewBook(question, mode, depth))} />;
       case "related":
         return (
           <>

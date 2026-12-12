@@ -26,4 +26,4 @@ To try a standalone demonstration, set `VITE_USE_MOCK_API=true` before building.
 
 ## Quick check
 
-Open the panel and submit a public question in **Explain** or **Verify** mode. Check that progress appears, the book opens, **Follow up** accepts another question, and the final source citations open in a tab. Closing the panel clears the local draft. Completed books on a live backend remain in the shared public library. Select the microphone only when you want to record and grant microphone access if Chrome prompts.
+Open the panel and submit a public question in **Explain** or **Verify** mode. Check the default **Standard** research depth and try **Scholarly** to look for academic works. The **Follow up** form offers the same choice. Paper references show available publication details and label abstract-only evidence. Check that progress appears, the book opens, **Follow up** accepts another question, and the final source citations open in a tab. Closing the panel clears the local draft. Completed books on a live backend remain in the shared public library. Select the microphone only when you want to record and grant microphone access if Chrome prompts.

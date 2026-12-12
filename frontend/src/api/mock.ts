@@ -12,6 +12,7 @@ import type {
   LibraryCardDetail,
   LibraryFilters,
   NarrateResponse,
+  ResearchDepth,
   SourceCitation,
   SourceType,
   TranscribeResponse,
@@ -149,6 +150,7 @@ interface MockJob {
   reuse?: LibraryCard;
   mode: CardMode;
   sourceType: SourceType;
+  depth: ResearchDepth;
   label: string;
   content: string;
 }
@@ -196,10 +198,13 @@ export async function mockStartFollowup(parent: string, input: FollowupRequest):
     return { decision: "new_book" };
   }
   const jobId = await mockStartJob({ kind: "json", mode: input.mode, source_type: "text",
-    content: `Further reading on ${card.title}` });
+    content: `Further reading on ${card.title}`, research_depth: input.research_depth });
   const job = jobs.get(jobId)!;
   job.parent = parent;
-  job.reuse = (children.get(parent) ?? []).find((child) => child.mode === input.mode);
+  if (job.depth === "standard") {
+    job.reuse = (children.get(parent) ?? []).find((child) => child.mode === input.mode &&
+      (child.research_depth ?? "standard") === "standard");
+  }
   return { job_id: jobId };
 }
 
@@ -242,6 +247,7 @@ export function mockStartJob(req: IntakeRequest): Promise<string> {
   if (req.kind === "file") {
     jobs.set(jobId, {
       mode: req.mode,
+      depth: req.research_depth ?? "standard",
       sourceType: fileSourceType(req.file.name),
       label: req.file.name,
       content: req.file.name.replace(/\.[^.]+$/, ""),
@@ -249,7 +255,7 @@ export function mockStartJob(req: IntakeRequest): Promise<string> {
   } else {
     const label =
       req.source_type === "text" ? "Pasted text" : req.source_type === "voice" ? "Voice note" : req.content.trim();
-    jobs.set(jobId, { mode: req.mode, sourceType: req.source_type, label, content: req.content });
+    jobs.set(jobId, { mode: req.mode, depth: req.research_depth ?? "standard", sourceType: req.source_type, label, content: req.content });
   }
   return Promise.resolve(jobId);
 }
@@ -273,11 +279,19 @@ function buildCard(job: MockJob): LibraryCard {
     call_number: `KAT-${String(number).padStart(3, "0")}`,
     created_at: new Date().toISOString(),
     mode: job.mode,
+    research_depth: job.depth,
     source_type: job.sourceType,
     source_label: job.label,
     title,
     tags: ["sample"],
-    citations: [citation(1, "Sample source", "example.org", "Sample data shown in mock mode.")],
+    citations: [job.depth === "scholarly" ? {
+      ...citation(1, "Sample academic work", "example.org", "Sample abstract shown in mock mode."),
+      doi: "10.0000/mock-example",
+      publication_year: 2024,
+      publication_type: "preprint",
+      venue: "Sample repository",
+      evidence_level: "abstract" as const,
+    } : citation(1, "Sample source", "example.org", "Sample data shown in mock mode.")],
   };
   const text = job.content.trim() || title;
   if (job.mode === "verify") {

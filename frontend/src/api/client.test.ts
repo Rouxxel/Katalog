@@ -5,6 +5,7 @@ import {
   jobEventsUrl,
   listLibrary,
   narrateCard,
+  startFollowup,
   startJob,
   transcribeAudio,
 } from "./client";
@@ -39,15 +40,16 @@ describe("startJob", () => {
     });
   });
 
-  it("includes the note in the JSON body when given and omits it otherwise", async () => {
+  it("includes research depth and the note in the JSON body", async () => {
     const fetchMock = mockFetch({ job_id: "j3" }, 202);
-    await startJob({ kind: "json", mode: "verify", source_type: "url", content: "https://a.org/x", note: "Is it true?" });
+    await startJob({ kind: "json", mode: "verify", source_type: "url", content: "https://a.org/x", note: "Is it true?", research_depth: "scholarly" });
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({
       mode: "verify",
       source_type: "url",
       content: "https://a.org/x",
       note: "Is it true?",
+      research_depth: "scholarly",
     });
   });
 
@@ -66,7 +68,7 @@ describe("startJob", () => {
   it("posts FormData for a file", async () => {
     const fetchMock = mockFetch({ job_id: "j2" }, 202);
     const file = new File(["x"], "paper.pdf", { type: "application/pdf" });
-    const id = await startJob({ kind: "file", mode: "verify", file });
+    const id = await startJob({ kind: "file", mode: "verify", file, research_depth: "scholarly" });
     expect(id).toBe("j2");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/process-file");
@@ -74,6 +76,7 @@ describe("startJob", () => {
     expect(form).toBeInstanceOf(FormData);
     expect((form.get("file") as File).name).toBe("paper.pdf");
     expect(form.get("mode")).toBe("verify");
+    expect(form.get("research_depth")).toBe("scholarly");
   });
 
   it("surfaces the server detail for a 415", async () => {
@@ -108,6 +111,15 @@ describe("listLibrary", () => {
 });
 
 describe("other calls", () => {
+  it("sends scholarly research and the selected context on follow-up", async () => {
+    const fetchMock = mockFetch({ job_id: "follow" }, 202);
+    const input = { question: "How was it measured?", mode: "explain", context_card_id: "child", research_depth: "scholarly" } as const;
+    await expect(startFollowup("root", input)).resolves.toEqual({ job_id: "follow" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/library/root/followups");
+    expect(JSON.parse(init.body as string)).toEqual(input);
+  });
+
   it("narrateCard posts to the narrate endpoint", async () => {
     const fetchMock = mockFetch({ audio_url: "/static/audio/c1.mp3" });
     const res = await narrateCard("c1");

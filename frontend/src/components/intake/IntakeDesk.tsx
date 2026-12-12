@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
-import type { CardMode, IntakeRequest } from "../../api/types.ts";
+import type { CardMode, IntakeRequest, ResearchDepth } from "../../api/types.ts";
 import {
   MAX_TEXT_CHARS,
   buildIntakeRequest,
@@ -13,6 +13,7 @@ import { isRecordingSupported } from "../../hooks/useRecorder.ts";
 import { FileDrop } from "./FileDrop.tsx";
 import { MicButton } from "./MicButton.tsx";
 import { PrivacyHint } from "./PrivacyHint";
+import { ResearchDepthField } from "./ResearchDepthField";
 import { ModeToggle } from "./ModeToggle.tsx";
 import "./Intake.css";
 
@@ -21,6 +22,7 @@ interface IntakeDeskProps {
   busy: boolean;
   initialText?: string;
   initialMode?: CardMode;
+  initialDepth?: ResearchDepth;
   /** Optional slot beside the textarea (e.g. a microphone button). */
   micSlot?: ReactNode;
 }
@@ -40,9 +42,10 @@ const URL_COPY = {
   youtube: { label: "YouTube link", placeholder: "https://www.youtube.com/watch?v=..." },
 } as const;
 
-export function IntakeDesk({ onSubmit, busy, micSlot, initialText = "", initialMode = "explain" }: IntakeDeskProps) {
+export function IntakeDesk({ onSubmit, busy, micSlot, initialText = "", initialMode = "explain", initialDepth = "standard" }: IntakeDeskProps) {
   const baseId = useId();
   const [mode, setMode] = useState<CardMode>(initialMode);
+  const [depth, setDepth] = useState<ResearchDepth>(initialDepth);
   const [tab, setTab] = useState<IntakeTab>("text");
   const [text, setText] = useState(initialText);
   const [url, setUrl] = useState("");
@@ -116,7 +119,11 @@ export function IntakeDesk({ onSubmit, busy, micSlot, initialText = "", initialM
     setError(null);
     const trimmedNote = note.trim();
     // The Text tab never carries a note; the other tabs send it only when it has content.
-    onSubmit(tab !== "text" && trimmedNote ? { ...result.value, note: trimmedNote } : result.value);
+    onSubmit({
+      ...result.value,
+      ...(depth === "scholarly" ? { research_depth: depth } : {}),
+      ...(tab !== "text" && trimmedNote ? { note: trimmedNote } : {}),
+    });
   };
 
   const urlField = tab === "web" || tab === "youtube" ? URL_COPY[tab] : null;
@@ -249,6 +256,7 @@ export function IntakeDesk({ onSubmit, busy, micSlot, initialText = "", initialM
           </p>
         )}
 
+        <ResearchDepthField value={depth} onChange={setDepth} disabled={busy} />
         <PrivacyHint />
         <div className="intake-actions">
           <button type="submit" className={`intake-submit intake-submit-${mode}`} disabled={busy || empty}>

@@ -341,3 +341,20 @@
     transition: none;
   }
 }
+
+.intake-research-depth {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+
+.intake-research-depth .intake-input {
+  width: auto;
+  max-width: 100%;
+}
+
+.intake-depth-help {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
