@@ -21,7 +21,9 @@ from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 
@@ -97,6 +99,7 @@ def get_server_options() -> dict:
         "port": get_server_port(),
         "reload": network["reload"],
         "workers": network["workers"],
+        "access_log": False,
         "proxy_headers": network["proxy_headers"],
         "forwarded_allow_ips": "*",
     }
@@ -116,7 +119,7 @@ async def lifespan(app: FastAPI):
         except Exception as exc:
             log_handler.error(f"Seed data could not be loaded ({type(exc).__name__})")
             if using_postgres:
-                raise
+                raise RuntimeError("The public library database is unavailable or requires migration") from None
         yield
     finally:
         postgres.close_pool()
@@ -147,6 +150,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    # Pydantic's default response can echo raw inputs and submitted fields.
+    return JSONResponse({"detail": "Invalid request parameters"}, status_code=422)
+
+
+@app.middleware("http")
+async def anonymous_server_errors(request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as exc:
+        log_handler.error("request_failed error=%s", type(exc).__name__)
+        return JSONResponse({"detail": "The request could not be completed"}, status_code=500)
+
 
 #Static files (cached narration audio); the folder must exist before mounting
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)

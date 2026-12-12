@@ -24,7 +24,7 @@ SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>'
 
 
 @pytest.fixture(autouse=True)
-def environment(monkeypatch):
+def environment(monkeypatch, allow_public_draft):
     limiter.reset()
     monkeypatch.setenv("NEBIUS_API_KEY", "placeholder-value")
     monkeypatch.setenv("TAVILY_API_KEY", "placeholder-value")

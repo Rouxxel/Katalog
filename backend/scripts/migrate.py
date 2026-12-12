@@ -21,9 +21,11 @@ from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 from psycopg.rows import dict_row
+from pydantic import ValidationError
 
 from src.models.card_models import LibraryCard
 from src.resources.db.postgres import as_card, connection_options, write_card
+from src.resources.pipelines.publication import sanitize
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = ROOT / "migrations"
@@ -55,6 +57,12 @@ def migrate(db):
             db.execute("INSERT INTO katalog.schema_migrations (version, checksum) VALUES (%s,%s)", (file.name, digest))
 
 
+def public_legacy_book(book: LibraryCard) -> LibraryCard:
+    # The preview must match what the approved import will actually publish.
+    public = sanitize(book)
+    return LibraryCard(**public.model_dump(), id=book.id, call_number=book.call_number, created_at=book.created_at)
+
+
 def read_legacy(path, ids):
     uri = Path(path).resolve(strict=True).as_uri() + "?mode=ro"
     ids = list(dict.fromkeys(ids))
@@ -68,19 +76,21 @@ def read_legacy(path, ids):
     for book in books:
         if not re.fullmatch(r"KAT-[0-9]+", book.call_number) or datetime.fromisoformat(book.created_at).tzinfo is None:
             raise ValueError("Invalid legacy catalogue number or creation time")
-    return books
+    return [public_legacy_book(book) for book in books]
 
 
 def import_books(db, books):
     inserted = 0
     with db.transaction():
         db.execute("LOCK TABLE katalog.cards IN EXCLUSIVE MODE")
-        for book in books:
+        for original in books:
+            book = public_legacy_book(original)
             existing = as_card(db.execute("SELECT * FROM katalog.cards WHERE id=%s", (book.id,)).fetchone())
             if existing:
                 # Normalize timestamp spelling ('Z' versus '+00:00') for the comparison.
+                displayed = {"created_at", "audio_url"}
                 if datetime.fromisoformat(book.created_at) != datetime.fromisoformat(existing.created_at) or (
-                    book.model_dump(exclude={"created_at"}) != existing.model_dump(exclude={"created_at"})
+                    book.model_dump(exclude=displayed) != existing.model_dump(exclude=displayed)
                 ):
                     raise ValueError(f"Conflicting data for {book.call_number}; import rolled back")
                 continue
@@ -127,4 +137,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (psycopg.Error, ValidationError):
+        # Driver/validation details may contain credentials or unpublished legacy output.
+        raise SystemExit("Database operation failed. Check the migration settings and selected books.") from None

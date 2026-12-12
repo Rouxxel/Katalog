@@ -20,7 +20,7 @@ from src.resources.extractors import (
     youtube_extractor,
 )
 from src.resources.jobs import job_manager
-from src.resources.pipelines import explain_pipeline, verify_pipeline
+from src.resources.pipelines import explain_pipeline, library_decisions, publication, verify_pipeline
 from src.utils.custom_logger import format_fields, log_handler
 
 STEPS: dict[str, list[tuple[str, str]]] = {
@@ -39,6 +39,11 @@ STEPS: dict[str, list[tuple[str, str]]] = {
     ],
 }
 
+SAFE_EXTRACTION_ERRORS = {
+    "The pasted text is empty", "No transcript is available for this video.",
+    "No readable text was found at that link.", "Enter a valid YouTube video link.",
+}
+
 GENERIC_ERROR = "Something went wrong while processing your source. Please try again."
 
 
@@ -52,6 +57,9 @@ class ProcessRequest:
     data: bytes | None = None
     filename: str = ""
     note: str = ""
+    parent_id: str | None = None
+    context_id: str | None = None
+    focus: str = ""
 
 
 def _publish(job_id: str, event_name: str, data: dict) -> None:
@@ -89,9 +97,9 @@ async def _extract(request: ProcessRequest) -> ExtractedSource:
 def _log_failure(job_id: str, request: ProcessRequest, step: str, seconds: float, exc: Exception) -> None:
     """Write one greppable ERROR line. Only identifiers and exception details, never source text."""
     if isinstance(exc, UpstreamError):
-        service = exc.service
+        service = exc.service if exc.service in {"nebius", "tavily", "elevenlabs"} else "upstream"
         error = getattr(exc, "cause_type", None) or type(exc).__name__
-    elif isinstance(exc, ExtractionError):
+    elif isinstance(exc, (ExtractionError, publication.PublicationRefused)):
         service = "extractor"
         error = type(exc).__name__
     else:
@@ -128,23 +136,53 @@ async def run(job_id: str, request: ProcessRequest) -> None:
     try:
         report_step("reading_source")
         source = await _extract(request)
-        pipeline = explain_pipeline if mode == "explain" else verify_pipeline
-        # Only pass the note when there is one, so a request without a note runs exactly as before.
-        extra = {"note": request.note} if request.note else {}
-        draft = await pipeline.run(source, report_step, **extra)
-        report_step("binding_card")
-        card = await card_repository.insert_card(draft)
-        _publish(job_id, "done", {"card": card.model_dump(mode="json")})
+        publication.check_input(source.text)
+        publication.check_input(request.note)
+        text = request.focus or source.text
+        excluded = {request.parent_id, request.context_id}
+        # Documents can hit only when their entire extracted content matches a single title/claim.
+        # Source-specific notes and external URLs still need independent research.
+        candidate = None
+        if not request.note and request.source_type in ("text", "voice", "pdf", "docx"):
+            candidate = await library_decisions.equivalent(
+                text, mode, excluded, compare=request.source_type in ("text", "voice")
+            )
+        if candidate is not None and request.parent_id:
+            try:
+                await card_repository.link_followup(request.parent_id, candidate.id)
+            except ValueError:
+                candidate = None  # An ancestor cannot become a child. Research the question independently.
+        if candidate is None:
+            pipeline = explain_pipeline if mode == "explain" else verify_pipeline
+            source = replace(source, text=text, label=publication.LABELS[request.source_type])
+            extra = {"note": request.note} if request.note else {}
+            draft = await pipeline.run(source, report_step, **extra)
+            draft = publication.sanitize(draft)
+            await publication.review_publication(draft, source.text, request.note or request.content)
+            report_step("binding_card")
+            card = await card_repository.insert_card(draft, parent_id=request.parent_id)
+        else:
+            report_step("binding_card")
+            card = candidate
+        _publish(job_id, "done", {"card": card.model_dump(mode="json"), "reused": candidate is not None})
         seconds = f"{time.perf_counter() - started:.2f}"
         log_handler.info(
             "job_finished " + format_fields(job_id=job_id, mode=mode, source_type=request.source_type, seconds=seconds)
         )
+    except publication.PublicationRefused:
+        _publish(job_id, "error", {"message": publication.PRIVACY_MESSAGE})
     except ExtractionError as exc:
         _log_failure(job_id, request, current_step, time.perf_counter() - started, exc)
-        _publish(job_id, "error", {"message": exc.message})
+        message = exc.message if exc.message in SAFE_EXTRACTION_ERRORS else "This source could not be read."
+        _publish(job_id, "error", {"message": message})
     except UpstreamError as exc:
         _log_failure(job_id, request, current_step, time.perf_counter() - started, exc)
-        message = f"The {exc.service} service could not complete the request: {exc.message}"
+        # Only repeat known static reasons or a message constructed from server configuration.
+        safe_reason = exc.message if exc.message in {"No sources found", "No checkable claims found"} else ""
+        if getattr(exc, "status_code", None) == 404 and exc.service == "nebius":
+            safe_reason = "The selected model was not found. Check NEBIUS_MODEL."
+        service = exc.service if exc.service in {"nebius", "tavily", "elevenlabs"} else "upstream"
+        message = f"The {service} service could not complete the request. {safe_reason}".strip()
         _publish(job_id, "error", {"message": message})
     except Exception as exc:
         _log_failure(job_id, request, current_step, time.perf_counter() - started, exc)

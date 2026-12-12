@@ -27,7 +27,11 @@ def runtime_url() -> str:
 
 
 def connection_options(url):
-    options = conninfo_to_dict(url)
+    try:
+        options = conninfo_to_dict(url)
+    except Exception:
+        # libpq may echo portions of malformed credentials in its parse diagnostics.
+        raise ValueError("Invalid PostgreSQL connection settings") from None
     if options.get("host") not in (None, "", "localhost", "127.0.0.1", "::1"):
         if options.get("sslmode", "require") not in ("require", "verify-ca", "verify-full"):
             raise ValueError("Remote PostgreSQL connections require TLS")

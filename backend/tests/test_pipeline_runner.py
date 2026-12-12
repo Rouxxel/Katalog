@@ -17,7 +17,7 @@ from src.resources.pipelines.pipeline_runner import ProcessRequest
 
 
 @pytest.fixture(autouse=True)
-def database(monkeypatch):
+def database(monkeypatch, allow_public_draft):
     with tempfile.TemporaryDirectory() as directory:
         monkeypatch.setenv("DATABASE_PATH", str(Path(directory) / "katalog.db"))
         yield
@@ -105,7 +105,7 @@ async def test_url_source_uses_url_extractor(fake_pipelines, monkeypatch):
 
     events = await run_job(ProcessRequest(mode="explain", source_type="url", content="https://example.org/a"))
 
-    assert events[-1][1]["card"]["source_label"] == "Page"
+    assert events[-1][1]["card"]["source_label"] == "Web page"
     assert events[-1][1]["card"]["source_type"] == "url"
 
 
@@ -269,7 +269,7 @@ async def test_model_not_found_gives_hint_in_event_and_log(fake_pipelines, monke
         events = await run_job(ProcessRequest(mode="explain", source_type="text", content="x"))
 
     message = events[-1][1]["message"]
-    assert 'The nebius model "wrong/model-name" was not found. Check NEBIUS_MODEL.' in message
+    assert "Check NEBIUS_MODEL." in message
     line = _records(caplog, "ERROR")[-1].getMessage()
     assert "service=nebius" in line and "error=NotFoundError" in line
     assert "status=404" in line and "model=wrong/model-name" in line

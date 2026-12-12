@@ -52,7 +52,7 @@ async def collect(texts: list[str], limit_cards: int = 2, limit_citations: int =
                     }
                 )
     except Exception as exc:
-        log_handler.warning("Library source lookup failed and was skipped: %s", exc)
+        log_handler.warning("Library source lookup failed and was skipped: %s", type(exc).__name__)
         return []
 
     if citations:

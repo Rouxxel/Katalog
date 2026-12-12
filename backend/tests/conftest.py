@@ -23,3 +23,15 @@ def client():
 
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def allow_public_draft(monkeypatch):
+    """Mock the external release reviewer in tests focused on another part of the pipeline."""
+    from unittest.mock import AsyncMock
+
+    from src.resources.pipelines import publication
+
+    reviewer = AsyncMock(return_value=None)
+    monkeypatch.setattr(publication, "review_publication", reviewer)
+    return reviewer

@@ -3,7 +3,6 @@ import importlib
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from slowapi.util import get_remote_address
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import main
@@ -54,12 +53,14 @@ def test_rate_limiter_keys_on_the_real_client_behind_the_proxy():
     def who(request: Request):
         return {"key": limiter._key_func(request)}
 
-    assert limiter._key_func is get_remote_address
     proxied = TestClient(ProxyHeadersMiddleware(app, trusted_hosts="*"))
 
     response = proxied.get("/who", headers={"X-Forwarded-For": "203.0.113.7"})
 
-    assert response.json() == {"key": "203.0.113.7"}
+    key = response.json()["key"]
+    assert "203.0.113.7" not in key
+    assert proxied.get("/who", headers={"X-Forwarded-For": "203.0.113.7"}).json()["key"] == key
+    assert proxied.get("/who", headers={"X-Forwarded-For": "203.0.113.8"}).json()["key"] != key
 
 
 def test_cors_origin_regex_is_unset_by_default(monkeypatch):
