@@ -30,6 +30,13 @@ CREATE TABLE IF NOT EXISTS card_tags (
     PRIMARY KEY (card_id, tag)
 );
 CREATE INDEX IF NOT EXISTS idx_card_tags_tag ON card_tags (tag);
+CREATE TABLE IF NOT EXISTS card_followups (
+    parent_id TEXT NOT NULL REFERENCES cards(id),
+    result_id TEXT NOT NULL REFERENCES cards(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(parent_id,result_id),
+    CHECK(parent_id <> result_id)
+);
 """
 
 
@@ -50,6 +57,7 @@ def connect() -> sqlite3.Connection:
     connection = sqlite3.connect(path)
     try:
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
         connection.executescript(SCHEMA)
     except Exception:
         connection.close()

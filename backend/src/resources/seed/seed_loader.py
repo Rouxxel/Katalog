@@ -1,6 +1,7 @@
 """Load the bundled seed cards into an empty library."""
 
 # Native imports
+import asyncio
 import json
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from pydantic import ValidationError
 
 # Other files imports
 from src.models.card_models import LibraryCardDraft
-from src.resources.db import card_repository
+from src.resources.db import card_repository, postgres
 from src.utils.custom_logger import log_handler
 
 SEED_FILE = Path(__file__).resolve().parent / "seed_cards.json"
@@ -33,16 +34,17 @@ async def load_if_empty(path: Path = SEED_FILE) -> int:
 
     Existing cards are never changed. Invalid entries are skipped with a warning.
     """
-    if await card_repository.count() > 0:
-        return 0
-    inserted = 0
+    drafts = []
     for index, entry in enumerate(_read_entries(path)):
         try:
             draft = LibraryCardDraft.model_validate(entry)
         except ValidationError:
             log_handler.warning(f"Skipping invalid seed entry at index {index}")
             continue
-        await card_repository.insert_card(draft)
-        inserted += 1
+        drafts.append(draft)
+    if path == SEED_FILE and postgres.runtime_url():
+        inserted = await asyncio.to_thread(postgres.ensure_public_seeds, drafts)
+    else:
+        inserted = await card_repository.seed_if_empty(drafts)
     log_handler.info(f"Loaded {inserted} seed cards")
     return inserted

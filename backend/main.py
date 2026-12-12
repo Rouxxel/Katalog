@@ -38,6 +38,7 @@ from src.core_specs.data.data_loader import data_loader
 
 #Resources imports
 from src.resources.cache.redis_client import close_redis
+from src.resources.db import postgres
 from src.resources.seed import seed_loader
 from src.utils.custom_logger import log_handler
 from src.utils.limiter import limiter
@@ -109,12 +110,18 @@ async def lifespan(app: FastAPI):
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     log_handler.info(f"Katalog API server starting on port {port}")
     try:
-        await seed_loader.load_if_empty()
-    except Exception as exc:
-        log_handler.error(f"Seed data could not be loaded ({type(exc).__name__})")
-    yield
-    close_redis()
-    log_handler.info("Katalog API server shutting down")
+        using_postgres = bool(postgres.runtime_url())
+        try:
+            await seed_loader.load_if_empty()
+        except Exception as exc:
+            log_handler.error(f"Seed data could not be loaded ({type(exc).__name__})")
+            if using_postgres:
+                raise
+        yield
+    finally:
+        postgres.close_pool()
+        close_redis()
+        log_handler.info("Katalog API server shutting down")
 
 #Create FastAPI app
 app = FastAPI(
