@@ -16,7 +16,7 @@ MB = 1024 * 1024
 
 
 @pytest.fixture(autouse=True)
-def environment(monkeypatch):
+def environment(monkeypatch, allow_public_draft):
     limiter.reset()
     monkeypatch.setenv("NEBIUS_API_KEY", "placeholder-value")
     monkeypatch.setenv("TAVILY_API_KEY", "placeholder-value")
@@ -114,7 +114,7 @@ def test_extraction_failure_yields_error_event_and_no_card(client, monkeypatch):
     response, events = read_stream(client, job_id)
 
     assert "event: error" in response.text
-    assert events[-1] == ("error", {"message": "Could not read that"})
+    assert events[-1] == ("error", {"message": "This source could not be read."})
     assert "event: done" not in response.text
 
 
@@ -130,7 +130,7 @@ def test_pdf_upload_is_accepted_and_processed(client, monkeypatch):
 
     assert response.status_code == 202
     _, events = read_stream(client, response.json()["job_id"])
-    assert events[-1][1]["card"]["source_label"] == "paper.PDF"
+    assert events[-1][1]["card"]["source_label"] == "PDF document"
     assert events[-1][1]["card"]["source_type"] == "pdf"
 
 

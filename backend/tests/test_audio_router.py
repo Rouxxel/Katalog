@@ -188,7 +188,7 @@ def test_transcribe_returns_text(client, transcribe_calls):
 
     assert response.status_code == 200
     assert response.json() == {"transcript": "hello from the recording"}
-    assert transcribe_calls == [(b"audio-bytes", "clip.webm")]
+    assert transcribe_calls == [(b"audio-bytes", "recording.webm")]
 
 
 def test_transcribe_accepts_content_type_with_codec_parameter(client, transcribe_calls):
@@ -301,3 +301,15 @@ async def test_narrate_missing_key_is_logged_as_configuration_problem(client, st
 
     assert response.status_code == 503
     assert any("route=narrate" in record.getMessage() and record.levelname == "ERROR" for record in caplog.records)
+
+
+async def test_stale_narration_url_recovers_after_backend_restart(client, storage, synth_calls):
+    card = await card_repository.insert_card(explain_draft())
+    route = f"/api/library/{card.id}/narrate"
+    first = client.post(route)
+    (storage / f"{card.id}.mp3").unlink()
+    assert (await card_repository.get_card(card.id)).audio_url == first.json()["audio_url"]
+    second = client.post(route)
+    assert second.status_code == 200 and first.json() == second.json()
+    assert (storage / f"{card.id}.mp3").read_bytes() == b"fake-mp3"
+    assert len(synth_calls) == 2

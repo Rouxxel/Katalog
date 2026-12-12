@@ -35,9 +35,11 @@ async def list_library(
     mode: CardMode | None = None,
     source_type: SourceType | None = None,
     q: str | None = Query(default=None, max_length=MAX_QUERY_LENGTH),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ):
     """Return cards newest first. q matches title, summary and tags."""
-    return await card_repository.list_cards(mode, source_type, q)
+    return await card_repository.list_cards(mode, source_type, q, limit=limit, offset=offset)
 
 
 @router.get(_detail["endpoint_route"])
@@ -48,3 +50,12 @@ async def get_library_card(request: Request, card_id: str):
     if card is None:
         raise HTTPException(status_code=404, detail="Card not found")
     return {"card": card, "related_ids": await card_repository.related_ids(card_id)}
+
+
+@router.get("/library/{parent_id}/followups", response_model=list[LibraryCard])
+@SlowLimiter.limit(_limit(_list))
+async def list_followups(request: Request, parent_id: str, limit: int = Query(default=20, ge=1, le=100),
+                         offset: int = Query(default=0, ge=0)):
+    if await card_repository.get_card(parent_id) is None:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return await card_repository.list_followups(parent_id, limit, offset)

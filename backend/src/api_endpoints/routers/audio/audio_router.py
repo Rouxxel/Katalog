@@ -150,7 +150,7 @@ async def transcribe(request: Request, audio: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="The audio file is empty")
 
     try:
-        transcript = await elevenlabs_client.transcribe(data, filename)
+        transcript = await elevenlabs_client.transcribe(data, "recording" + extension)
     except UpstreamError as exc:
         raise _upstream_http_error(exc, "transcribe") from None
     return {"transcript": transcript}

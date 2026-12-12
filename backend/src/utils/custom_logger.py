@@ -19,6 +19,14 @@ import sys
 #Other files imports
 from src.core_specs.configuration.config_loader import config_loader
 
+# Third-party request/driver diagnostics can contain query strings, connection details or payloads.
+# Our own upstream error events retain service/status/type without forwarding those diagnostics.
+for namespace in ("slowapi", "httpx", "httpcore", "openai", "psycopg", "psycopg.pool",
+                  "urllib3", "tavily", "python_multipart", "multipart"):
+    provider_log = logging.getLogger(namespace)
+    provider_log.handlers = [logging.NullHandler()]
+    provider_log.propagate = False
+
 # --- CONFIGURATION AREA ---
 #Map config string levels to logging module levels
 LOG_LEVELS = {
