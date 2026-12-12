@@ -1,66 +1,29 @@
-# Side Panel Template
+# Katalog for Chrome
 
-A minimal Chrome extension (Manifest V3) that opens a **side panel** when you click the toolbar icon. The panel stays open while you browse. Default UI: logo and a click counter. Optional backend connectivity.
+The side panel opens Katalog alongside a webpage. Submit text, a URL, a YouTube link, a document, an image or a voice recording, then read the resulting book in the panel. **Follow up** adds a public answer to the book. Sources appear at the end. The panel keeps the current form and result in memory while it is open.
 
-## Features
+## Build and install
 
-- **Manifest V3** with side panel (no popup)
-- **Vanilla HTML, CSS, and JavaScript** – no build step
-- **Click counter** – persisted in `chrome.storage.local` so it survives closing the panel
-- **Optional backend** – set a base URL to show a "Ping backend" button and example `fetch` usage
+Use Node 22 and Chrome 116 or later. From `frontend/`, install dependencies and build the extension.
 
-## Project Structure
-
-```
-sidepanel_template/
-├── manifest.json     # MV3: side_panel.default_path, storage, sidePanel, background
-├── popup.html        # Panel UI: logo, count display, Count button
-├── popup.css         # Minimal styling
-├── popup.js          # Counter logic + optional backend ping
-├── background.js     # Service worker: openPanelOnActionClick
-├── assets/
-│   └── icon.png      # Extension icon (replace with your own)
-└── README.md
+```sh
+npm ci
+npm run build:sidepanel
 ```
 
-## Quick Start
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select `sidepanel_template/dist/`.
+3. Pin **Katalog** in Chrome's Extensions menu and click its toolbar icon to open the panel.
+4. After rebuilding, click **Reload** for Katalog in `chrome://extensions` and reopen the panel.
 
-1. **Copy** this folder into your project (or use it as the project root).
-2. **Load in Chrome**:
-   - Open `chrome://extensions/`
-   - Turn on **Developer mode**
-   - Click **Load unpacked**
-   - Select the `sidepanel_template` folder
-3. Click the extension icon in the toolbar to open the side panel. Use **Count** to increment; the value is saved across opens. The panel stays open until you close it.
+## Choose a backend
 
-## Connecting to a Backend
+With no API URL configured, the build uses `http://localhost:8000`. For a hosted backend, set `VITE_API_BASE_URL` to the Render HTTPS origin in `frontend/.env.local` or in the build environment, then rebuild. Each build declares Chrome host access for the configured API origin. The extension has no access to webpage contents, browser history or Chrome storage.
 
-To call your own API (e.g. REST) from the panel:
+Copy the **ID** Chrome shows for the installed extension. Add `chrome-extension://EXTENSION_ID` to the backend's comma-separated `CORS_ORIGINS`, preserving other allowed origins. Restart the backend after changing its environment. API-provider and database credentials belong on the backend.
 
-1. **Add host permissions** in `manifest.json`:
-   ```json
-   "host_permissions": ["http://localhost:8000/*"]
-   ```
-   Adjust the origin to match your backend.
+To try a standalone demonstration, set `VITE_USE_MOCK_API=true` before building. Mock builds use in-memory sample data and request no host permissions. The optional website keepalive is separate from the panel.
 
-2. **Set the API base URL** in one of two ways:
-   - In `popup.js`, set `BACKEND_BASE_URL = 'http://localhost:8000'` (or leave empty to hide the backend section), or
-   - At runtime: open the side panel, open DevTools (right‑click panel → Inspect), then in the console run:
-     ```js
-     chrome.storage.local.set({ backendBaseUrl: 'http://localhost:8000' });
-     ```
-     Reload the panel; the "Ping backend" section will appear.
+## Quick check
 
-3. **Use the example**: The "Ping backend" button sends `GET {baseUrl}/health`. Implement a `/health` (or similar) endpoint on your backend, or change the path in `popup.js` (`base + '/health'`) to match your API.
-
-4. **Add your own API calls**: Use `fetch()` from `popup.js` the same way as the ping example. Use `getBackendBase()` (or read `backendBaseUrl` from storage) to build full URLs.
-
-## Customization
-
-- **Name and description**: Edit `manifest.json` (`name`, `description`, `action.default_title`).
-- **Icons**: Replace `assets/icon.png` with your own; use 16×16, 48×48, and 128×128 for best results (or one 48×48/128×128 and reference it for all sizes as in the template).
-- **UI**: Edit `popup.html`, `popup.css`, and `popup.js` to build your panel UI and logic.
-
-## Requirements
-
-- Google Chrome (or Chromium) with Manifest V3 and side panel support.
+Open the panel and submit a public question in **Explain** or **Verify** mode. Check that progress appears, the book opens, **Follow up** accepts another question, and the final source citations open in a tab. Closing the panel clears the local draft. Completed books on a live backend remain in the shared public library. Select the microphone only when you want to record and grant microphone access if Chrome prompts.
