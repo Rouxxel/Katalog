@@ -117,7 +117,7 @@ describe("public follow-ups", () => {
     await openForm();
     fireEvent.click(await screen.findByRole("button", { name: child.title }));
     await screen.findByRole("heading", { name: child.title });
-    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     fireEvent.change(screen.getByLabelText("Ask a question about this book"), { target: { value: "How does that work?" } });
     fireEvent.click(screen.getByRole("button", { name: "Ask follow-up" }));
     expect(mocked.startFollowup).toHaveBeenCalledWith("parent", { context_card_id: "child", question: "How does that work?", mode: "explain" });
@@ -126,6 +126,14 @@ describe("public follow-ups", () => {
     await screen.findByRole("heading", { name: "Further evidence" });
     expect(screen.getByText("Existing book reused")).toBeTruthy();
     expect(window.location.search).toBe("?book=parent");
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Return to the original book" }));
+    expect(screen.getByLabelText("Ask a question about this book")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Return to the original book" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByRole("heading", { name: "Sources" })).toBeTruthy();
+    expect(screen.getByText("No sources cited.")).toBeTruthy();
   });
 });
 

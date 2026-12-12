@@ -68,12 +68,12 @@ function OpenBook({ card, related, onClose, onOpenRelated, onNewBook, onPublishe
   const books = usePagedCards(load, 20);
   const refresh = books.refresh;
   const [lastJob, setLastJob] = useState<LibraryCard | null>(null);
-  const [jumpToAnswer, setJumpToAnswer] = useState(false);
+  const [jumpTarget, setJumpTarget] = useState<"answer-title" | "followup" | null>(null);
   if (job.card && job.card !== lastJob) {
     setLastJob(job.card);
     setChild(job.card);
     setQuestion("");
-    setJumpToAnswer(true);
+    setJumpTarget("answer-title");
   }
   useEffect(() => {
     if (lastJob) { refresh(); onPublished?.(); }
@@ -129,12 +129,13 @@ function OpenBook({ card, related, onClose, onOpenRelated, onNewBook, onPublishe
     [go, narrow, per],
   );
 
-  if (jumpToAnswer) {
-    setJumpToAnswer(false);
-    const index = pages.findIndex((p) => p.key === "answer-title");
+  if (jumpTarget) {
+    setJumpTarget(null);
+    const index = pages.findIndex((p) => p.key === jumpTarget);
     if (index !== -1) setSpread(Math.floor((index + (narrow ? 0 : 1)) / per));
+  } else if (spread > lastSpread) {
+    setSpread(lastSpread);
   }
-  if (spread > lastSpread) setSpread(lastSpread);
 
   const goToSource = useCallback(
     (id: number) => {
@@ -318,23 +319,30 @@ function OpenBook({ card, related, onClose, onOpenRelated, onNewBook, onPublishe
         return (
           <>
             <h3 className="book-heading">Sources{slot.cont && <em> (continued)</em>}</h3>
-            <ul className="book-sources">
-              {slot.sources.map((s) => (
-                <li key={s.id} className={highlight === s.id ? "book-source-highlight" : undefined}>
-                  <span className="book-source-num">[{s.id}]</span>
-                  <div>
-                    <a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a>
-                    <div className="book-source-domain">{s.domain}</div>
-                    <p className="book-source-snippet">{s.snippet}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {slot.sources.length === 0 ? (
+              <p className="book-prose">No sources cited.</p>
+            ) : (
+              <ul className="book-sources">
+                {slot.sources.map((s) => (
+                  <li key={s.id} className={highlight === s.id ? "book-source-highlight" : undefined}>
+                    <span className="book-source-num">[{s.id}]</span>
+                    <div>
+                      <a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a>
+                      <div className="book-source-domain">{s.domain}</div>
+                      <p className="book-source-snippet">{s.snippet}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         );
       case "followup":
         return <FollowupSection mode={mode} setMode={setMode} question={question} setQuestion={setQuestion}
-          context={child} select={(value) => { setChild(value); if (value) setJumpToAnswer(true); }}
+          context={child} select={(value) => {
+            setChild(value);
+            setJumpTarget(value ? "answer-title" : "followup");
+          }}
           books={books} job={job} submit={() => void job.followup(card.id, {
             question: question.trim(), mode, ...(child && { context_card_id: child.id }),
           })} newBook={onNewBook && (() => onNewBook(question, mode))} />;
