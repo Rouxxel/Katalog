@@ -150,6 +150,14 @@ app.mount(config_loader["settings"]["static_route"], StaticFiles(directory=STATI
 app.include_router(root_router)
 #System
 app.include_router(health_router)
+
+
+@app.get("/health")
+async def wakeup():
+    """Lightweight liveness signal for the website, including during a database outage."""
+    return {"status": "ok"}
+
+
 #Process
 app.include_router(process_router)
 #Library

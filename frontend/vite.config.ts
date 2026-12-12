@@ -9,6 +9,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      "/health": { target: backend, changeOrigin: true },
       "/api": { target: backend, changeOrigin: true },
       "/static": { target: backend, changeOrigin: true },
     },
