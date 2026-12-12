@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryCard } from "./api/types.ts";
 
@@ -102,13 +102,25 @@ describe("public follow-ups", () => {
   it("offers a separate, prefilled book without submitting the private draft", async () => {
     mocked.startFollowup.mockResolvedValue({ decision: "new_book" });
     const field = await openForm();
+    const dialog = within(screen.getByRole("dialog"));
+    const depth = dialog.getByRole<HTMLSelectElement>("combobox", { name: "Research depth" });
+    expect(depth.value).toBe("standard");
+    fireEvent.change(depth, { target: { value: "scholarly" } });
     fireEvent.change(field, { target: { value: "A separate topic" } });
     fireEvent.click(screen.getByRole("button", { name: "Ask follow-up" }));
     expect(await screen.findByRole("button", { name: "Revise question" })).toBeTruthy();
+    expect(mocked.startFollowup).toHaveBeenCalledWith("parent", {
+      question: "A separate topic", mode: "explain", research_depth: "scholarly",
+    });
     fireEvent.click(screen.getByRole("button", { name: "Start a new book" }));
     expect((screen.getByLabelText("Text to catalog") as HTMLTextAreaElement).value).toBe("A separate topic");
     expect(mocked.startJob).not.toHaveBeenCalled();
     expect(window.location.search).toBe("");
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Research depth" }).value).toBe("scholarly");
+    fireEvent.click(screen.getByRole("button", { name: "Explain" }));
+    expect(mocked.startJob).toHaveBeenCalledWith({
+      kind: "json", mode: "explain", source_type: "text", content: "A separate topic", research_depth: "scholarly",
+    });
   });
   it("retains the original book ID when following up on a published answer", async () => {
     const child = makeCard("child", "A published answer");

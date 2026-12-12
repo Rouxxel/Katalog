@@ -1,5 +1,16 @@
 import type { LibraryCard, SourceCitation } from "../api/types";
 
+export function citationMetadata(source: SourceCitation): string[] {
+  const { publication_type, publication_year, venue, doi, evidence_level } = source;
+  return [
+    publication_type?.replaceAll("-", " "),
+    publication_year?.toString(),
+    venue,
+    doi && `DOI ${doi}`,
+    evidence_level === "abstract" ? "Abstract-only evidence" : evidence_level === "web_excerpt" ? "Web excerpt" : undefined,
+  ].filter((value): value is string => Boolean(value));
+}
+
 /** Number sources in reading order while keeping each published card's own IDs untouched. */
 export function collectBookCitations(root: LibraryCard, child?: LibraryCard | null) {
   const sources: SourceCitation[] = [];
@@ -13,10 +24,12 @@ export function collectBookCitations(root: LibraryCard, child?: LibraryCard | nu
         if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) continue;
         key = url.href;
       } catch { continue; }
-      let number = byUrl.get(key);
+      // The same URL can be used as different evidence in the book and its follow-up.
+      const evidenceKey = `${key}\n${citation.evidence_level ?? ""}`;
+      let number = byUrl.get(evidenceKey);
       if (number === undefined) {
         number = sources.length + 1;
-        byUrl.set(key, number);
+        byUrl.set(evidenceKey, number);
         sources.push({ ...citation, url: key, id: number });
       }
       ids.set(citation.id, number);

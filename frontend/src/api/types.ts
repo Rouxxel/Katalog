@@ -1,6 +1,7 @@
 // Mirrors the backend contract (snake_case on the wire). Keep in sync with backend/src/models/card_models.py.
 
 export type CardMode = "explain" | "verify";
+export type ResearchDepth = "standard" | "scholarly";
 export type SourceType = "text" | "url" | "pdf" | "docx" | "youtube" | "voice" | "image";
 export type VerdictStatus =
   | "VERIFIED"
@@ -15,6 +16,11 @@ export interface SourceCitation {
   url: string;
   domain: string;
   snippet: string;
+  doi?: string | null;
+  publication_year?: number | null;
+  publication_type?: string | null;
+  venue?: string | null;
+  evidence_level?: "abstract" | "web_excerpt" | null;
 }
 
 export interface FactClaimResult {
@@ -44,6 +50,7 @@ export interface LibraryCard {
   created_at: string;
   mode: CardMode;
   source_type: SourceType;
+  research_depth?: ResearchDepth;
   source_label: string;
   title: string;
   tags: string[];
@@ -64,6 +71,7 @@ export interface FollowupRequest {
   question: string;
   mode: CardMode;
   context_card_id?: string;
+  research_depth?: ResearchDepth;
 }
 
 export type FollowupResponse = JobCreated | { decision: "clarify" | "new_book" };
@@ -105,12 +113,13 @@ export type IntakeRequest =
   | {
       kind: "json";
       mode: CardMode;
+      research_depth?: ResearchDepth;
       source_type: "text" | "url" | "youtube" | "voice";
       content: string;
       /** Optional question or context (links, YouTube and documents). */
       note?: string;
     }
-  | { kind: "file"; mode: CardMode; file: File; note?: string };
+  | { kind: "file"; mode: CardMode; file: File; note?: string; research_depth?: ResearchDepth };
 
 export interface LibraryFilters {
   mode: CardMode | "all";

@@ -56,6 +56,8 @@ The website lists books in pages of 50. Open a book to get a reloadable URL cont
 
 Run `npm run build:sidepanel` from this directory and load `sidepanel_template/dist/` in Chrome. The narrow panel shares intake, result and follow-up components and displays one page at a time. [Extension configuration and smoke check](../sidepanel_template/README.md).
 
+Choose **Standard** for the usual search or **Scholarly** to look for academic works. Both work with Explain and Verify on the intake desk and on follow-ups. The reader and downloaded PDF label abstract-only evidence and display available publication details in Sources.
+
 ## API proxy
 
 The app calls relative URLs such as `/api/library`. In development `vite.config.ts` forwards `/api`, `/static` (narration audio) and `/health` to the backend on http://localhost:8000, so the browser sees one origin and no CORS setup is needed. To use a different backend address, change the `backend` constant in `vite.config.ts`. The proxy only applies to the dev server. A Vercel build uses `VITE_API_BASE_URL` to call the Render origin directly. A same-origin production setup must forward these paths to the API.

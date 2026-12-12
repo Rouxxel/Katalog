@@ -7,6 +7,7 @@ import {
   mockJobEventsUrl,
   mockListLibrary,
   mockNarrateCard,
+  mockStartFollowup,
   mockStartJob,
   mockTranscribeAudio,
   resetMockData,
@@ -104,6 +105,29 @@ describe("mock job", () => {
     const cards = await mockListLibrary(all);
     expect(cards).toHaveLength(5);
     expect(cards[0].call_number).toBe("KAT-005");
+  });
+
+  it("publishes scholarly follow-ups with mock provenance and keeps reuse on the standard path", async () => {
+    vi.useFakeTimers();
+    const parent = (await mockListLibrary(all))[0];
+    const question = "How does this work?";
+    async function follow(research_depth?: "scholarly") {
+      const response = await mockStartFollowup(parent.id, { question, mode: "explain", research_depth });
+      if (!("job_id" in response)) throw new Error("expected accepted follow-up");
+      const events: JobEvent[] = [];
+      runMockJob(response.job_id, (event) => events.push(event));
+      await vi.advanceTimersByTimeAsync(MOCK_JOB_DURATION_MS);
+      const last = events.at(-1);
+      if (last?.type !== "done") throw new Error("expected done");
+      return last.data;
+    }
+
+    const standard = await follow();
+    const scholarly = await follow("scholarly");
+    expect(standard.card.research_depth).toBe("standard");
+    expect(scholarly.card.research_depth).toBe("scholarly");
+    expect(scholarly.card.citations[0]).toMatchObject({ evidence_level: "abstract", publication_type: "preprint" });
+    expect((await follow()).card.id).toBe(standard.card.id);
   });
 
   it("does not deliver events after cancel", async () => {

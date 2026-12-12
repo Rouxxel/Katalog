@@ -103,6 +103,25 @@ describe("BookViewer markdown", () => {
   });
 });
 
+it("shows scholarly citation provenance and labels web excerpts separately in final Sources", () => {
+  const study: LibraryCard = {
+    ...card,
+    research_depth: "scholarly",
+    citations: [
+      { ...citations[0], publication_type: "preprint", publication_year: 2024, venue: "Archive",
+        doi: "10.0000/example", evidence_level: "abstract" },
+      { ...citations[1], evidence_level: "web_excerpt" },
+    ],
+  };
+  render(<BookViewer card={study} related={[]} onClose={vi.fn()} onOpenRelated={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(screen.getByText(/Scholarly research/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Source 1" }));
+  expect(screen.getByText(/preprint.*2024.*Archive.*DOI 10\.0000\/example.*Abstract-only evidence/)).toBeTruthy();
+  expect(screen.getByText("Web excerpt")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next page" }).disabled).toBe(true);
+});
+
 describe("BookViewer export", () => {
   it("downloads the card as a PDF", () => {
     const create = vi.fn(() => "blob:x");

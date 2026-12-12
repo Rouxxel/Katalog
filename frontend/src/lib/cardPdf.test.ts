@@ -51,6 +51,23 @@ describe("cardPdf", () => {
     expect(text.slice(xref, xref + 4)).toBe("xref");
   });
 
+  it("includes provenance in Sources after the selected follow-up", () => {
+    const answer: LibraryCard = {
+      ...card, id: "2", title: "Follow-up finding", research_depth: "scholarly",
+      citations: [{ ...card.citations[0], publication_type: "preprint", publication_year: 2024,
+        venue: "Archive", doi: "10.0000/example", evidence_level: "abstract" }],
+    };
+    const text = asText(buildCardPdf(card, answer));
+    expect(text.indexOf("([1] Src)")).toBeGreaterThan(text.indexOf("(Sources)"));
+    expect(text.indexOf("(Sources)")).toBeGreaterThan(text.indexOf("(Follow-up finding)"));
+    expect(text).toContain("([2] Src)");
+    expect(text).toContain("(preprint)");
+    expect(text).toContain("(2024)");
+    expect(text).toContain("(Archive)");
+    expect(text).toContain("(DOI 10.0000/example)");
+    expect(text).toContain("(Abstract-only evidence)");
+  });
+
   it("adds pages for long cards", () => {
     const long = { ...card, summary: "word ".repeat(3000) };
     expect(asText(buildCardPdf(long))).toMatch(/\/Count [2-9]/);

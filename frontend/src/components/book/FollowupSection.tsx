@@ -1,15 +1,18 @@
 import "./Followup.css";
 import { useId, useRef } from "react";
-import type { CardMode, LibraryCard } from "../../api/types";
+import type { CardMode, LibraryCard, ResearchDepth } from "../../api/types";
 import { useJob } from "../../hooks/useJob";
 import { usePagedCards } from "../../hooks/useLibrary";
 import { PrivacyHint } from "../intake/PrivacyHint";
+import { ResearchDepthField } from "../intake/ResearchDepthField";
 import { ModeToggle } from "../intake/ModeToggle";
 import { IndexingProgress } from "../progress/IndexingProgress";
 
 interface Props {
   mode: CardMode;
   setMode: (mode: CardMode) => void;
+  depth: ResearchDepth;
+  setDepth: (depth: ResearchDepth) => void;
   question: string;
   setQuestion: (value: string) => void;
   context: LibraryCard | null;
@@ -20,7 +23,7 @@ interface Props {
   newBook?: () => void;
 }
 
-export function FollowupSection({ mode, setMode, question, setQuestion, context, select, job, books, submit, newBook }: Props) {
+export function FollowupSection({ mode, setMode, depth, setDepth, question, setQuestion, context, select, job, books, submit, newBook }: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const busy = job.status === "running";
@@ -33,6 +36,7 @@ export function FollowupSection({ mode, setMode, question, setQuestion, context,
       <label htmlFor={id}>Ask a question about this book</label>
       <textarea ref={field} id={id} rows={3} maxLength={2000} value={question} disabled={busy}
         onChange={(e) => { setQuestion(e.target.value); if (job.decision) job.reset(); }} />
+      <ResearchDepthField value={depth} onChange={setDepth} disabled={busy} />
       <PrivacyHint />
       {job.decision ? <div role="status">
         <p>{job.decision === "new_book" ? "This question looks like a new topic. Start a new book or revise your question to keep exploring this one." :

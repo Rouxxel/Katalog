@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCard, getHealth } from "./api/client.ts";
-import type { CardMode, IntakeRequest, LibraryCard, LibraryFilters } from "./api/types.ts";
+import type { CardMode, IntakeRequest, LibraryCard, LibraryFilters, ResearchDepth } from "./api/types.ts";
 import { BookViewer } from "./components/book/BookViewer.tsx";
 import { Bookshelf } from "./components/book/Bookshelf.tsx";
 import { KindFilter } from "./components/book/KindFilter.tsx";
@@ -34,7 +34,7 @@ export default function App() {
   const job = useJob();
   const { reset: resetJob, status: jobStatus, card: jobCard } = job;
   const { refresh: refreshLibrary } = library;
-  const [draft, setDraft] = useState<{ question: string; mode: CardMode; key: number } | null>(null);
+  const [draft, setDraft] = useState<{ question: string; mode: CardMode; depth: ResearchDepth; key: number } | null>(null);
   const [reused, setReused] = useState(false);
 
   const [jobMode, setJobMode] = useState<CardMode>("explain");
@@ -144,7 +144,7 @@ export default function App() {
       <div className="kt-glass-band" aria-hidden="true" />
       <main className="app-main">
         <section className="app-intake" aria-label="Add a specimen">
-          <IntakeDesk key={draft?.key ?? 0} initialText={draft?.question} initialMode={draft?.mode} onSubmit={handleSubmit} busy={jobStatus === "running"} />
+          <IntakeDesk key={draft?.key ?? 0} initialText={draft?.question} initialMode={draft?.mode} initialDepth={draft?.depth} onSubmit={handleSubmit} busy={jobStatus === "running"} />
         </section>
 
         {showProgress && (
@@ -178,9 +178,9 @@ export default function App() {
       <footer className="kt-colophon" aria-hidden="true">
         <span>❦</span> Katalog &middot; Archivum // Veritas &middot; Est. MMXXVI <span>❦</span>
       </footer>
-      <BookViewer onPublished={refreshLibrary} reused={reused} onNewBook={(question, mode) => {
+      <BookViewer onPublished={refreshLibrary} reused={reused} onNewBook={(question, mode, depth) => {
         closeSheet();
-        setDraft((prev) => ({ question, mode, key: (prev?.key ?? 0) + 1 }));
+        setDraft((prev) => ({ question, mode, depth, key: (prev?.key ?? 0) + 1 }));
         requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".app-intake textarea")?.focus());
       }} card={selected} related={related && selected && related.forId === selected.id ? related.cards : []} onClose={closeSheet} onOpenRelated={openCard} />
     </>
