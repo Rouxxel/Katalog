@@ -151,7 +151,7 @@ def test_personal_submissions_leave_no_job_or_public_record(client, monkeypatch,
 @pytest.mark.parametrize("mode", ["explain", "verify"])
 def test_mixed_evidence_publishes_only_eligible_citations(client, monkeypatch, mode):
     question = "Why does table salt dissolve in water?"
-    claim = "Table salt dissolves in water."
+    claim = "Table salt never dissolves in water."
     safe_url = "https://example.org/chemistry"
     reddit_url = "https://www.reddit.com/r/chemistry/comments/abc123/ions_in_water/"
     unsafe_url = "https://example.org/archive?document=chemistry"
@@ -180,10 +180,10 @@ def test_mixed_evidence_publishes_only_eligible_citations(client, monkeypatch, m
         "verify_judgment": {
             **answer,
             "verification_report": {
-                "overall_verdict": "VERIFIED",
+                "overall_verdict": "MISLEADING",
                 "confidence_note": "The source directly addresses the claim.",
                 "missing_context": "None.",
-                "claims": [{"claim": claim, "verdict": "VERIFIED", "explanation": "See [1].", "citation_ids": [1]}],
+                "claims": [{"claim": claim, "verdict": "MISLEADING", "explanation": "See [1].", "citation_ids": [1]}],
             },
         },
         "public_release_review": {"safe": True},
@@ -213,7 +213,14 @@ def test_mixed_evidence_publishes_only_eligible_citations(client, monkeypatch, m
     assert "public author names and account handles" in review[0]
     assert json.loads(review[1])["public_output"]["citations"] == card["citations"]
     if mode == "verify":
-        assert card["verification_report"]["claims"][0]["citation_ids"] == [1]
+        report = card["verification_report"]
+        assert report["overall_verdict"] == "MISLEADING"
+        assert report["claims"][0]["citation_ids"] == [1]
+        reviewed_report = json.loads(review[1])["public_output"]["verification_report"]
+        assert "overall_verdict" not in reviewed_report
+        assert "verdict" not in reviewed_report["claims"][0]
+        assert reviewed_report["claims"][0]["claim"] == claim
+        assert reviewed_report["claims"][0]["explanation"] == "See [1]."
     assert [saved.id for saved in asyncio.run(repo.list_cards())] == [card["id"]]
 
 
@@ -222,8 +229,8 @@ def test_mixed_evidence_publishes_only_eligible_citations(client, monkeypatch, m
     [
         (True, "Worksheet from reader@example.org", "unsafe_output"),
         (False, "Marisol Example's private file", "review_rejected"),
-        (None, "Marisol Example's private file", "review_rejected"),
-        ("true", "Marisol Example's private file", "review_rejected"),
+        (None, "Marisol Example's private file", "review_invalid"),
+        ("true", "Marisol Example's private file", "review_invalid"),
     ],
 )
 def test_private_drafts_fail_closed_before_publication(client, monkeypatch, caplog, safe, private_title, reason):
