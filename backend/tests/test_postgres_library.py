@@ -11,15 +11,16 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import dict_row
 
+from scripts import migrate as migration_script
 from scripts.migrate import import_books, migrate, read_legacy
-from src.models.card_models import LibraryCardDraft
+from src.models.card_models import LibraryCardDraft, SourceCitation
 from src.resources.db import card_repository as repo
 from src.resources.db import database, postgres
 from src.resources.seed import seed_loader
 
 
 @pytest.fixture
-def pg(monkeypatch):
+def pg_owner():
     dsn = os.getenv("TEST_DATABASE_URL")
     if not dsn:
         pytest.skip("Set TEST_DATABASE_URL to opt into real Postgres tests")
@@ -31,13 +32,19 @@ def pg(monkeypatch):
         maintenance.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         try:
             with psycopg.connect(**{**options, "dbname": name}, row_factory=dict_row, autocommit=True) as owner:
-                migrate(owner)
-                migrate(owner)
-                monkeypatch.setenv("DATABASE_URL", make_conninfo(dsn, dbname=name, options="-c role=katalog_app"))
                 yield owner
         finally:
             postgres.close_pool()
             maintenance.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(name)))
+
+
+@pytest.fixture
+def pg(pg_owner, monkeypatch):
+    migrate(pg_owner)
+    migrate(pg_owner)
+    dsn = make_conninfo(os.environ["TEST_DATABASE_URL"], dbname=pg_owner.info.dbname, options="-c role=katalog_app")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    return pg_owner
 
 
 def seed_draft(index=0):
@@ -50,6 +57,7 @@ async def test_public_card_contract_and_privileges(pg):
     cards = await repo.list_cards()
     assert len(cards) == 4
     assert all(await asyncio.gather(*(exists(card) for card in cards)))
+    assert {card.research_depth for card in cards} == {"standard"}
     assert await repo.get_card("invalid") is None
     assert await repo.list_cards(limit=2, offset=1) == cards[1:3]
     percent_matches = await repo.list_cards(q="%")
@@ -145,3 +153,56 @@ async def test_reject_dangling_claim_citation(pg):
     with pytest.raises(ValueError, match="citation"):
         await repo.insert_card(draft)
     assert await repo.count() == 0
+
+
+def test_migration_keeps_existing_books_standard(pg_owner, monkeypatch, tmp_path):
+    migrations = migration_script.MIGRATIONS
+    with monkeypatch.context() as local:
+        local.setattr(migration_script, "MIGRATIONS", tmp_path)
+        first = migrations / "0001_public_library.sql"
+        (tmp_path / first.name).write_bytes(first.read_bytes())
+        migrate(pg_owner)
+    card_id = uuid4()
+    pg_owner.execute(
+        """
+        INSERT INTO katalog.cards
+            (id, mode, source_type, source_label, title, summary,
+             tags, head_terms, summary_terms, folded_tags, explanation_sections, citations)
+        VALUES (%s, 'explain', 'text', 'Pasted text', 'Existing book', 'Existing summary',
+                '{}', '{}', '{}', '{}',
+                '{"mental_model":"","deep_dive":"","nuances_and_misconceptions":"","curiosity_prompt":""}', '[]')
+        """,
+        (card_id,),
+    )
+
+    migrate(pg_owner)
+    row = pg_owner.execute("SELECT * FROM katalog.cards WHERE id=%s", (card_id,)).fetchone()
+    assert postgres.as_card(row).research_depth == "standard"
+    with pytest.raises(psycopg.errors.CheckViolation):
+        pg_owner.execute("UPDATE katalog.cards SET research_depth='other' WHERE id=%s", (card_id,))
+
+
+@pytest.mark.parametrize("dialect", ["sqlite", "postgres"])
+async def test_research_depth_and_citation_metadata_round_trip(dialect, request, monkeypatch, tmp_path):
+    if dialect == "postgres":
+        request.getfixturevalue("pg")
+    else:
+        monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
+    draft = seed_draft()
+    draft.research_depth = "scholarly"
+    draft.citations = [SourceCitation(
+        id=1,
+        title="Marine heatwaves",
+        url="https://doi.org/10.1000/alpha",
+        domain="doi.org",
+        snippet="This abstract describes modelled heatwaves.",
+        doi="10.1000/alpha",
+        publication_year=2022,
+        publication_type="preprint",
+        venue="Example archive",
+        evidence_level="abstract",
+    )]
+    written = await repo.insert_card(draft)
+    stored = await repo.get_card(written.id)
+    assert stored.research_depth == "scholarly"
+    assert stored.citations == draft.citations

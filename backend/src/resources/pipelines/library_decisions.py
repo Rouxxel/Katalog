@@ -61,7 +61,7 @@ async def topic(parent, context, question):
 
 
 def _eligible_evidence(card, mode):
-    if card.mode != mode or _FRESH.search(card.title):
+    if card.mode != mode or card.research_depth != "standard" or _FRESH.search(card.title):
         return []
     evidence = [card.title]
     if mode == "verify":

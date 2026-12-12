@@ -6,11 +6,11 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from src.models.card_models import ExplanationSections, LibraryCardDraft
+from src.models.card_models import ExplanationSections, LibraryCardDraft, ResearchDepth
 from src.resources.clients import nebius_client, tavily_client
 from src.resources.errors import UpstreamError
 from src.resources.extractors import ExtractedSource
-from src.resources.pipelines import library_context, prompts, publication
+from src.resources.pipelines import library_context, prompts, publication, scholarly_evidence
 
 MAX_QUERIES = 3
 MAX_RESULTS_PER_QUERY = 5
@@ -73,33 +73,43 @@ def _capitalize_first(text: str) -> str:
     return stripped[:1].upper() + stripped[1:]
 
 
-async def run(source: ExtractedSource, report_step: ReportStep, note: str = "") -> LibraryCardDraft:
+async def run(
+    source: ExtractedSource, report_step: ReportStep, note: str = "", *, research_depth: ResearchDepth = "standard"
+) -> LibraryCardDraft:
     """Build an explain-mode card draft for ``source``.
 
     Reports ``consulting_archives`` after the topic is extracted and ``drafting_specimen`` just
     before the synthesis call. ``note`` is the user's optional question or context, passed to both prompts
     as untrusted text. Raises ``UpstreamError`` when search finds nothing or a service fails.
     """
-    system, user, name, schema = prompts.build_explain_topic_prompt(source.text, note)
+    scholarly = research_depth == "scholarly"
+    system, user, name, schema = prompts.build_explain_topic_prompt(source.text, note, scholarly=scholarly)
     topic_data = await nebius_client.chat_json(system, user, name, schema)
     topic = str(topic_data.get("topic", "")).strip()
     queries = _clean_queries(topic_data.get("search_queries"), topic)
 
     await _report(report_step, "consulting_archives")
 
-    result_lists = await asyncio.gather(
-        *(tavily_client.search(query, max_results=MAX_RESULTS_PER_QUERY) for query in queries)
-    )
-    citations = publication.collect_citations(list(result_lists))
-    if not citations:
-        raise UpstreamError("tavily", "No sources found")
-    # Sources cited by related library cards follow the web results; the search above always runs.
-    library_results = await library_context.collect([topic])
-    citations = publication.collect_citations([library_results], existing=citations)
+    if scholarly:
+        citations, _ = await scholarly_evidence.search(queries, MAX_RESULTS_PER_QUERY)
+        if not citations:
+            raise UpstreamError("openalex", scholarly_evidence.INSUFFICIENT)
+    else:
+        result_lists = await asyncio.gather(
+            *(tavily_client.search(query, max_results=MAX_RESULTS_PER_QUERY) for query in queries)
+        )
+        citations = publication.collect_citations(result_lists)
+        if not citations:
+            raise UpstreamError("tavily", "No sources found")
+        # Sources cited by related library cards follow the web results; the search above always runs.
+        library_results = await library_context.collect([topic])
+        citations = publication.collect_citations([library_results], existing=citations)
 
     await _report(report_step, "drafting_specimen")
 
-    system, user, name, schema = prompts.build_explain_synthesis_prompt(source.text, topic, citations, note)
+    system, user, name, schema = prompts.build_explain_synthesis_prompt(
+        source.text, topic, citations, note, scholarly=scholarly
+    )
     draft = await nebius_client.chat_json(system, user, name, schema)
 
     valid_ids = {citation.id for citation in citations}
@@ -110,13 +120,17 @@ async def run(source: ExtractedSource, report_step: ReportStep, note: str = "") 
             for field in ExplanationSections.model_fields
         }
     )
+    summary = _strip_unknown_markers(str(draft.get("summary", "")), valid_ids)
+    if scholarly and not any(_CITATION_MARKER.search(text) for text in (summary, *sections.model_dump().values())):
+        raise UpstreamError("openalex", scholarly_evidence.INSUFFICIENT)
     return LibraryCardDraft(
         mode="explain",
+        research_depth=research_depth,
         source_type=source.source_type,
         source_label=source.label,
         title=_capitalize_first(_strip_unknown_markers(str(draft.get("title", "")), valid_ids)),
         tags=_clean_tags(draft.get("tags"), topic),
-        summary=_strip_unknown_markers(str(draft.get("summary", "")), valid_ids),
+        summary=summary,
         explanation_sections=sections,
         citations=citations,
     )

@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+from threading import Event
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +14,8 @@ from src.models.card_models import LibraryCardDraft, SourceCitation
 from src.resources.clients import nebius_client, tavily_client
 from src.resources.db import card_repository as repo
 from src.resources.db.postgres import connection_options
-from src.resources.errors import ExtractionError
+from src.resources.errors import ExtractionError, UpstreamError
+from src.resources.extractors import ExtractedSource, pdf_extractor
 from src.resources.jobs import job_manager
 from src.resources.pipelines import explain_pipeline, library_decisions, pipeline_runner, publication
 from src.utils.limiter import limiter
@@ -23,6 +26,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "library.db"))
     monkeypatch.setenv("NEBIUS_API_KEY", "test-only")
     monkeypatch.setenv("TAVILY_API_KEY", "test-only")
+    monkeypatch.delenv("OPENALEX_API_KEY", raising=False)
     limiter.reset()
 
 
@@ -61,6 +65,106 @@ def test_clear_hit_returns_same_id_without_providers(client, monkeypatch):
     assert event == "done" and data["reused"] is True and data["card"]["id"] == card.id
     assert asyncio.run(repo.count()) == 1
     classifier.assert_not_awaited()
+    assert data["card"]["research_depth"] == "standard"
+
+    unavailable = client.post(
+        "/api/process",
+        json={
+            "mode": "explain", "source_type": "text", "content": card.title, "research_depth": "scholarly",
+        },
+    )
+    assert unavailable.status_code == 503
+    assert "OpenAlex is not configured" in unavailable.json()["detail"]
+
+
+@pytest.mark.parametrize("entry", ["json", "file", "followup"])
+def test_scholarly_submission_bypasses_completed_book_reuse(client, monkeypatch, allow_public_draft, entry):
+    existing = asyncio.run(repo.insert_card(book("Solar panel shading")))
+    asyncio.run(repo.insert_card(book("Solar panel shading"), existing.id))
+    monkeypatch.setenv("OPENALEX_API_KEY", "test-only")
+    monkeypatch.delenv("TAVILY_API_KEY")
+    no_reuse = AsyncMock(side_effect=AssertionError("Scholarly submissions must research independently"))
+    monkeypatch.setattr(library_decisions, "known_followup", no_reuse)
+    monkeypatch.setattr(library_decisions, "equivalent", no_reuse)
+    monkeypatch.setattr(library_decisions, "topic", AsyncMock(return_value=("accept", "Solar panel shading")))
+    monkeypatch.setattr(pdf_extractor, "extract", AsyncMock(return_value=ExtractedSource(
+        text=existing.title, label="PDF", source_type="pdf",
+    )))
+
+    async def research(source, report_step, *, research_depth):
+        assert research_depth == "scholarly"
+        assert source.text == existing.title
+        return book(existing.title, source_type=source.source_type, research_depth=research_depth)
+
+    monkeypatch.setattr(explain_pipeline, "run", research)
+    payload = {"mode": "explain", "research_depth": "scholarly"}
+    if entry == "file":
+        target = "/api/process-file"
+        options = {"data": payload, "files": {"file": ("book.pdf", b"pdf sample", "application/pdf")}}
+    elif entry == "followup":
+        target = f"/api/library/{existing.id}/followups"
+        options = {"json": {**payload, "question": existing.title}}
+    else:
+        target = "/api/process"
+        options = {"json": {**payload, "source_type": "text", "content": existing.title}}
+    event, data = terminal(client, client.post(target, **options))
+    assert event == "done"
+    assert data["reused"] is False
+    assert data["card"]["id"] != existing.id
+    assert data["card"]["research_depth"] == "scholarly"
+    no_reuse.assert_not_awaited()
+    if entry == "followup":
+        assert asyncio.run(repo.is_followup(existing.id, data["card"]["id"]))
+
+
+def test_depth_validation(client):
+    invalid = {"mode": "explain", "research_depth": "unexpected"}
+    assert client.post(
+        "/api/process", json={**invalid, "source_type": "text", "content": "Solar panel shading"}
+    ).status_code == 422
+    assert client.post(
+        "/api/process-file", data=invalid, files={"file": ("book.pdf", b"pdf sample", "application/pdf")}
+    ).status_code == 422
+    assert client.post(
+        "/api/library/unused/followups", json={**invalid, "question": "Solar panel shading"}
+    ).status_code == 422
+
+
+def test_in_flight_jobs_and_idempotency_keys_are_depth_specific(client, monkeypatch):
+    monkeypatch.setenv("OPENALEX_API_KEY", "test-only")
+    release = Event()
+
+    async def pending(job_id, request):
+        await asyncio.to_thread(release.wait, 5)
+
+    monkeypatch.setattr(pipeline_runner, "run", pending)
+    body = {"mode": "explain", "source_type": "text", "content": "Solar panel shading"}
+    retry = {"Idempotency-Key": str(uuid4())}
+    try:
+        standard = client.post("/api/process", json=body, headers=retry)
+        scholarly_body = {**body, "research_depth": "scholarly"}
+        scholarly = client.post("/api/process", json=scholarly_body, headers=retry)
+        coalesced = client.post("/api/process", json=scholarly_body)
+        assert standard.status_code == scholarly.status_code == coalesced.status_code == 202
+        assert standard.json() != scholarly.json()
+        assert coalesced.json() == scholarly.json()
+    finally:
+        release.set()
+
+
+def test_scholarly_provider_failure_is_actionable_and_leaks_no_details(client, monkeypatch):
+    monkeypatch.setenv("OPENALEX_API_KEY", "test-only")
+    monkeypatch.setattr(
+        explain_pipeline, "run", AsyncMock(side_effect=UpstreamError("openalex", "internal provider detail"))
+    )
+    response = client.post("/api/process", json={
+        "mode": "explain", "source_type": "text", "content": "Solar panel shading", "research_depth": "scholarly",
+    })
+    event, data = terminal(client, response)
+    assert event == "error"
+    assert "OpenAlex" in data["message"] and "choose Standard" in data["message"]
+    assert "internal provider detail" not in data["message"]
+    assert asyncio.run(repo.count()) == 0
 
 
 def test_public_followups_across_readers(client, monkeypatch, caplog):

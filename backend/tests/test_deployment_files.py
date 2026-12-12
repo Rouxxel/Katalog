@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SECRET_NAMES = {"NEBIUS_API_KEY", "TAVILY_API_KEY", "ELEVENLABS_API_KEY"}
+SECRET_NAMES = {"NEBIUS_API_KEY", "TAVILY_API_KEY", "OPENALEX_API_KEY", "ELEVENLABS_API_KEY"}
 
 
 def _load_service() -> dict:
@@ -64,6 +64,7 @@ def test_vercel_config_rewrites_every_path_to_the_single_page_app():
 def test_env_example_documents_the_cors_settings():
     example = _env_example_values()
 
+    assert example["OPENALEX_API_KEY"] == ""
     assert "CORS_ORIGINS" in example
     assert "CORS_ORIGIN_REGEX" in example
     assert example["CORS_ORIGIN_REGEX"] == ""

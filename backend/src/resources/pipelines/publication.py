@@ -129,6 +129,8 @@ def collect_citations(
                     "url": str(item.get("url") or "").strip(),
                     "title": str(item.get("title") or ""),
                     "snippet": str(item.get("snippet") or ""),
+                    **{key: item[key] for key in ("doi", "publication_year", "publication_type", "venue",
+                                                 "evidence_level") if key in item},
                 })
             except PublicationRefused:
                 continue

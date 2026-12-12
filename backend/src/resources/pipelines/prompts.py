@@ -158,11 +158,20 @@ def _format_evidence(evidence: Sequence[SourceCitation | Mapping[str, Any]]) -> 
         title = _neutralize(_field(item, "title"))
         url = _neutralize(_field(item, "url"))
         snippet = _neutralize(_field(item, "snippet"))
-        entries.append(f"[{number}] {title}\nURL: {url}\n{snippet}")
+        metadata = ""
+        if _field(item, "evidence_level") == "abstract":
+            details = [
+                _neutralize(_field(item, field)) for field in ("publication_type", "venue", "publication_year")
+                if _field(item, field)
+            ]
+            metadata = "\nEvidence: abstract" + (f" ({', '.join(details)})" if details else "")
+        entries.append(f"[{number}] {title}\nURL: {url}{metadata}\n{snippet}")
     return "<evidence>\n" + "\n\n".join(entries) + "\n</evidence>"
 
 
-def build_explain_topic_prompt(source_text: str, note: str = "") -> tuple[str, str, str, dict[str, Any]]:
+def build_explain_topic_prompt(
+    source_text: str, note: str = "", *, scholarly: bool = False
+) -> tuple[str, str, str, dict[str, Any]]:
     """Build the prompt that extracts the main topic and search queries from a source.
 
     Input: ``source_text`` is the extracted, untrusted text of the source. ``note`` is the optional,
@@ -172,8 +181,12 @@ def build_explain_topic_prompt(source_text: str, note: str = "") -> tuple[str, s
     """
     system = (
         "You help build a learning library. Identify the single main topic of the source text and "
-        "write one to three short web search queries that would find reliable background material "
-        "for it.\n" + _UNTRUSTED_NOTICE
+        + (
+            "write one to three short academic search queries using terms likely to appear in relevant "
+            "scholarly abstracts.\n" if scholarly
+            else "write one to three short web search queries that would find reliable background material for it.\n"
+        )
+        + _UNTRUSTED_NOTICE
     )
     if (note or "").strip():
         system += " When the user note asks something about the source, make the queries serve that question."
@@ -187,6 +200,8 @@ def build_explain_synthesis_prompt(
     topic: str,
     evidence: Sequence[SourceCitation | Mapping[str, Any]],
     note: str = "",
+    *,
+    scholarly: bool = False,
 ) -> tuple[str, str, str, dict[str, Any]]:
     """Build the prompt that writes the explanation card.
 
@@ -221,6 +236,12 @@ def build_explain_synthesis_prompt(
         system += (
             " The user also asked a question or gave context in the note. Focus the explanation on it and "
             "answer the question where the evidence allows, while still explaining the source's topic."
+        )
+    if scholarly:
+        system += (
+            " Use only the supplied scholarly abstracts as evidence. Cite what the abstracts directly support, "
+            "say where evidence is thin, and identify preprints as such. Do not infer peer review or imply that "
+            "you read the full papers."
         )
     system = _with_note_notice(system, note)
     user = (
@@ -261,6 +282,8 @@ def build_verify_judgment_prompt(
     claims: Sequence[str],
     evidence: Sequence[SourceCitation | Mapping[str, Any]],
     note: str = "",
+    *,
+    scholarly_ids: Sequence[set[int]] | None = None,
 ) -> tuple[str, str, str, dict[str, Any]]:
     """Build the prompt that judges each claim against the search evidence.
 
@@ -298,8 +321,21 @@ def build_verify_judgment_prompt(
             " Treat the user note as context or a specific question to address: reflect it in the summary "
             "and missing_context, but still judge only with the evidence."
         )
+    if scholarly_ids is not None:
+        system += (
+            " Evidence is limited to scholarly abstracts. Use only the listed citation IDs for each claim and "
+            "judge every claim with its exact wording in the claim field. If no listed abstract directly supports "
+            "a verdict, return UNVERIFIED and state what evidence is missing. Identify preprints as such and "
+            "do not infer peer review or imply that you read the full papers."
+        )
     system = _with_note_notice(system, note)
-    claims_block = "\n".join(f"{number}. {_neutralize(claim)}" for number, claim in enumerate(claims, start=1))
+    claim_lines = [f"{number}. {_neutralize(claim)}" for number, claim in enumerate(claims, start=1)]
+    if scholarly_ids is not None:
+        claim_lines = [
+            f"{line}\n   Available citation IDs: {sorted(ids)}"
+            for line, ids in zip(claim_lines, scholarly_ids, strict=True)
+        ]
+    claims_block = "\n".join(claim_lines)
     user = (
         "Original source:\n"
         + _wrap("source_text", source_text)
