@@ -62,23 +62,23 @@ Users select between two primary modes—**Explain** (Royal Blue `#4575f3`) and 
 * **Input:** Concept question, article, PDF, YouTube link, or voice query.
 * **Processing:**
   1. Backend extracts core topic and sub-questions.
-  2. **Tavily** searches current, authoritative web sources to ground facts in up-to-date reality.
+  2. Readers select Standard web research with Tavily or Scholarly research with OpenAlex abstracts. The default is Standard.
   3. **Nebius Token Factory** LLM synthesizes an editorial **Concept Specimen Sheet** containing:
      * **Title & Library Call Number**
      * **Executive Essence** (2–3 crisp sentences)
      * **Clear Breakdown & Mental Model / Analogy**
      * **Nuances & Common Misconceptions** ("What Most People Miss")
-     * **Numbered Inline Citations** linked to Tavily source cards
+     * **Numbered Inline Citations** linked to the numbered sources
      * **Curiosity Thread / Next Question** to encourage deeper exploration
 
 ### 4.3 Mode B: **Verify** (Claim & Source Fact-Checking)
 * **Input:** A specific claim, news article URL, PDF report, YouTube video link, or spoken claim.
 * **Processing:**
   1. **Nebius Token Factory** LLM extracts 1 to 5 atomic, checkable factual claims from the input.
-  2. **Tavily** runs targeted search queries for each extracted claim to gather corroborating and contradicting evidence.
+  2. The selected provider runs targeted searches for each extracted claim. Scholarly verifies against abstracts retrieved for that claim.
   3. **Nebius Token Factory** evaluates evidence and generates a structured **Verification Dossier**:
      * **Overall Credibility Stamp** (`VERIFIED`, `MOSTLY ACCURATE`, `DISPUTED / NUANCED`, `MISLEADING`, `UNVERIFIED`)
-     * **Claim-by-Claim Breakdown:** Each claim paired with its verdict badge, concise evidence synthesis, and clickable Tavily source citations.
+     * **Claim-by-Claim Breakdown:** Each claim paired with its verdict badge, concise evidence synthesis, and clickable source citations.
      * **Missing Context Note:** Highlights framing omissions or cherry-picked statistics.
 
 ### 4.4 Shared public library and follow-ups
@@ -105,6 +105,7 @@ Users select between two primary modes—**Explain** (Royal Blue `#4575f3`) and 
 * **Backend:** Python 3.11+ with **FastAPI**, Pydantic v2, `httpx`, `pypdf` (PDF parsing), `youtube-transcript-api` (YouTube transcripts), and `trafilatura` / `BeautifulSoup4` (article extraction).
 * **AI & Data APIs:**
   * **Nebius Token Factory** (OpenAI-compatible SDK pointing to `https://api.tokenfactory.nebius.com/v1/` with JSON schema structured outputs).
+  * **OpenAlex Works API** for Scholarly research, with abstract-only evidence and publication metadata.
   * **Tavily Search API** (`tavily-python` / REST API for real-time web retrieval and source URLs/snippets).
   * **ElevenLabs API** (Speech-to-Text for voice input + Text-to-Speech for Archivist narration).
 * **Storage:** Supabase Postgres for public outputs and book links; SQLite remains available for local development and legacy import. Cached narration files can be regenerated on demand.

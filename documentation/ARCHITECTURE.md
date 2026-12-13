@@ -11,7 +11,8 @@ flowchart LR
     BE --> DB[("Supabase Postgres")]
     PANEL["Chrome side panel"] --> BE
     BE -- "chat completions" --> NB["Nebius Token Factory"]
-    BE -- "search and extract" --> TV["Tavily"]
+    BE -- "Standard search and URL extraction" --> TV["Tavily"]
+    BE -- "Scholarly literature search" --> OA["OpenAlex Works"]
     BE -- "speech to text, text to speech" --> EL["ElevenLabs"]
     BE -. "optional cache" .-> RD[("Redis, off by default")]
 ```
@@ -51,7 +52,7 @@ flowchart TD
     S["Extracted source text"] --> X["LLM: extract up to 5 checkable claims"]
     X --> Q{"Any claims?"}
     Q -- no --> ERR["Job error: no checkable claims"]
-    Q -- yes --> T["Tavily search for each claim, in parallel"]
+    Q -- yes --> T["Search by depth for each claim, in parallel"]
     T --> C["Merge results, drop repeated URLs, number citations from 1"]
     C --> L["LLM: judge each claim using only the numbered evidence"]
     L --> Z{"Any citations found?"}
@@ -74,17 +75,19 @@ The verdict guard (`backend/src/resources/pipelines/verdict_guard.py`) is plain 
 5. `VERIFIED` overall requires every claim to be `VERIFIED`. Otherwise it becomes `MOSTLY_ACCURATE`. `UNVERIFIED` claims are ignored in this check when other claims have verdicts.
 6. If no claim is `VERIFIED` or `MOSTLY_ACCURATE`, the overall verdict cannot be either of them. It becomes the most common of `MISLEADING` and `DISPUTED`, and a tie goes to `MISLEADING`.
 
-The Explain pipeline is shorter: the model finds the topic and up to 3 search queries, Tavily searches them, and the model writes the four explanation sections with `[n]` markers. Markers that do not match a real citation are removed.
+The Explain pipeline is shorter: the model finds the topic and up to 3 search queries, the selected provider searches them, and the model writes the four explanation sections with `[n]` markers. Markers that do not match a real citation are removed.
 
 ### Library sources
 
 After the topic (Explain) or the claims (Verify) are extracted, both pipelines look for earlier library cards about the same subject (ackend/src/resources/pipelines/library_context.py, using ind_related_for_text in the card repository). Matching is strict. Terms are lowercase words of 4 or more letters or digits, minus common filler words. A card qualifies only if it shares at least 2 distinct terms with the text and at least one of them is in its title or tags. Title and tag terms score 3 and summary terms score 1, so hydrochloric acid does not match a card about hydrofluoric acid on the word acid alone.
 
-During fresh research, the matched cards contribute cited web sources, at most 4 sources from 2 cards. They are added after the Tavily results, marked From your library (KAT-0NN):, and de-duplicated by URL. The web search always runs, a card's generated text and verdicts are never passed to the model, and the prompts tell the model to cite a library source only when it directly supports a statement. If the lookup fails, it is logged and skipped.
+During fresh Standard research, the matched cards contribute cited web sources, at most 4 sources from 2 cards. They are added after the Tavily results, marked From your library (KAT-0NN):, and de-duplicated by URL. The web search always runs, a card's generated text and verdicts are never passed to the model, and the prompts tell the model to cite a library source only when it directly supports a statement. If the lookup fails, it is logged and skipped.
 
 ### Shared results and topic checks
 
-The library matches transient input against existing public output fields. A strong same-mode title or single-claim match can reuse a book without a provider request. Ambiguous candidates can receive a model comparison; requests for fresh evidence and materially different claims proceed to research. A hit returns the existing ID through the usual SSE completion event. When a fresh run uses citations from a related book, it still evaluates the cited evidence.
+The library matches transient input against existing public output fields. In Standard, a strong same-mode title or single-claim match can reuse a book without a provider request. Ambiguous candidates can receive a model comparison; requests for fresh evidence and materially different claims proceed to research. A hit returns the existing ID through the usual SSE completion event. When a fresh run uses citations from a related book, it still evaluates the cited evidence.
+
+Scholarly bypasses completed-book reuse. OpenAlex returns bounded abstract excerpts with optional work metadata. The backend deduplicates citations across queries and tracks which citations each claim retrieved. Verify limits each verdict to those citation IDs and marks unsupported claims unverified. Explain needs at least one valid citation marker. The reader chooses whether to retry or use Standard when scholarly evidence is insufficient.
 
 A follow-up uses its parent book's published content as the topic anchor. The optional selected answer must be linked to that parent. The API can return `clarify` or `new_book` before starting research. Each finished answer is also a standalone catalogue entry. For an expanded reader or PDF, the client maps local citation IDs into one numbered source list and deduplicates matching URLs.
 
@@ -137,7 +140,7 @@ classDiagram
     FactClaimResult ..> SourceCitation : cites by id
 ```
 
-`mode` is `explain` or `verify`. `source_type` is one of `text`, `url`, `pdf`, `docx`, `youtube`, `voice` or `image`. Verdicts are `VERIFIED`, `MOSTLY_ACCURATE`, `DISPUTED`, `MISLEADING` or `UNVERIFIED`. An Explain card has `explanation_sections` and no report. A Verify card has a `verification_report` and no sections. In Postgres, `katalog.cards` has UUID identity, a unique catalogue sequence, searchable output fields, tags, and JSONB report/section and citation payloads. `katalog.card_followups` stores root/result pairs and link times. The unique pair constraint avoids duplicate links. A new public answer and its link commit in one transaction. Schema migrations live in the root [migrations directory](../migrations/).
+`mode` is `explain` or `verify`. `research_depth` is `standard` (the default) or `scholarly`. `source_type` is one of `text`, `url`, `pdf`, `docx`, `youtube`, `voice` or `image`. Verdicts are `VERIFIED`, `MOSTLY_ACCURATE`, `DISPUTED`, `MISLEADING` or `UNVERIFIED`. An Explain card has `explanation_sections` and no report. A Verify card has a `verification_report` and no sections. In Postgres, `katalog.cards` has UUID identity, a unique catalogue sequence, searchable output fields, tags, and JSONB report/section and citation payloads. `katalog.card_followups` stores root/result pairs and link times. The unique pair constraint avoids duplicate links. A new public answer and its link commit in one transaction. Schema migrations live in the root [migrations directory](../migrations/).
 
 ## 5. Backend module layout
 
@@ -151,7 +154,7 @@ flowchart TD
     RP --> JM["resources/jobs: job manager"]
     RP --> PR["resources/pipelines: runner, explain, verify, prompts, verdict guard"]
     PR --> EX["resources/extractors: text, url, youtube, pdf, docx, image"]
-    PR --> CL["resources/clients: nebius, tavily, elevenlabs"]
+    PR --> CL["resources/clients: nebius, tavily, openalex, elevenlabs"]
     PR --> DBR["resources/db: card repository"]
     RL --> DBR
     RA --> CL
