@@ -175,13 +175,13 @@ body {
 * Bottom-right houses the **ElevenLabs Archivist Audio Trigger**—a compact pill with an animated 4-bar Aqua waveform when playing.
 
 ### 5.4 Inline Citations as Encyclopedia Footnotes
-* Citations inside explanations and claim verdicts appear as superscript Royal Blue pills (`[1]`, `[2]`) that smoothly scroll to or highlight the corresponding Tavily source card in the Specimen Sheet footer.
+* Citations inside explanations and claim verdicts appear as superscript Royal Blue pills (`[1]`, `[2]`) that smoothly scroll to or highlight the corresponding source card in the Specimen Sheet footer.
 
 ---
 
 ### 5.5 Public books and the compact reader
 
-Display the privacy hint beside both intake forms: **Books and follow-ups are public. Never share personal information about yourself or anyone else.** A published book keeps its original date. The reader labels reused books and uses the existing Explain/Verify toggle for new follow-ups.
+Display the privacy hint beside both intake forms: **Books and follow-ups are public. Never share personal information about yourself or anyone else.** A published book keeps its original date. The reader labels reused books and offers Explain/Verify and a Standard/Scholarly research depth selector for new follow-ups. The final Sources pages show the available publication details and label abstract-only evidence.
 
 Use **Follow up** in the contents. Keep related books ahead of this section and sources after the expanded answer. Inline citation pills navigate to the corresponding remapped source. PDF export preserves this order. A drift prompt keeps the draft editable and offers **Start a new book** and **Revise question**.
 

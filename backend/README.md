@@ -1,6 +1,6 @@
 # Katalog backend
 
-FastAPI service that reads a source (text, article link, PDF, DOCX, YouTube video or transcribed voice), researches it with Tavily and a Nebius language model, publishes the result in a shared Postgres library and streams progress over server-sent events. It also transcribes recordings and narrates cards with ElevenLabs. The endpoints are listed in [../documentation/API.md](../documentation/API.md) and the design in [../documentation/ARCHITECTURE.md](../documentation/ARCHITECTURE.md).
+FastAPI service that reads a source (text, article link, PDF, DOCX, YouTube video or transcribed voice), researches it with Nebius and the selected search provider, publishes the result in a shared Postgres library and streams progress over server-sent events. It also transcribes recordings and narrates cards with ElevenLabs. The endpoints are listed in [../documentation/API.md](../documentation/API.md) and the design in [../documentation/ARCHITECTURE.md](../documentation/ARCHITECTURE.md).
 
 ## Project structure
 
@@ -62,7 +62,7 @@ Run `docker-compose up --build` from the `backend/` folder.
 ## Supabase Postgres
 
 1. Create a database in Supabase. Use the direct connection or the session pooler for a long-running Render process, with TLS. Copy the connection URI with an owner role into `MIGRATION_DATABASE_URL` on the migration machine. The web service uses `DATABASE_URL`. [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres).
-2. From `backend/` with its dependencies installed, run `python -m scripts.migrate apply`. The runner locates SQL in the repository-root `migrations/`, applies it in filename order inside a transaction, and checks recorded checksums on reruns.
+2. From `backend/` with its dependencies installed, run `python -m scripts.migrate apply`. The runner locates SQL in the repository-root `migrations/`, applies it in filename order inside a transaction, and checks recorded checksums on reruns. Run this on existing installations before upgrading the API. `0002_research_depth.sql` adds the depth column and sets pre-existing books to `standard`.
 3. The migration creates the private `katalog` schema and the `katalog_app` **NOLOGIN** group. Provision a separate login with a generated password through your database administration tooling. Grant it membership using `GRANT katalog_app TO your_runtime_login` as the database administrator. Use that login's TLS connection URI for Render's `DATABASE_URL`. Keep the migration credential on the migration runner.
 4. If you have an older SQLite library, preview its sanitized records locally. Import only explicitly reviewed IDs before the first API startup to preserve catalogue numbers. An ID or number collision rolls back the import; repeating an identical import leaves it unchanged.
 
@@ -72,6 +72,10 @@ python -m scripts.migrate import /path/to/library.db --id REVIEWED_UUID
 ```
 
 The server seeds four public sample books. The release keeps generated outputs and parent/result links. Prompts, uploads, original filenames, transcripts and user identities are outside the library schema. Checked inputs and generated text that trigger the publication filter are rejected. Providers receive the data needed to perform their configured operations. Check hosting and provider logging/retention separately.
+
+## Research providers
+
+Standard uses Tavily and can reuse an equivalent published Standard book. Scholarly searches OpenAlex for abstracts on the extracted topic or each individual claim. It deduplicates records by DOI or canonical URL and skips missing abstracts, retractions and withdrawals. Model prompts identify the available evidence as abstract excerpts. Each verification verdict requires a citation retrieved for that claim. OpenAlex outages surface as job errors and the reader can choose Standard explicitly.
 
 ## Sources that cannot be read directly
 
@@ -91,7 +95,7 @@ INFO  | job_started job_id=51a0... mode=explain source_type=text
 INFO  | job_finished job_id=51a0... mode=explain source_type=text seconds=17.40
 ```
 
-- `job_started` and `job_finished` (INFO) bracket every job. A failed job writes one `job_failed` line (ERROR) with the job id, mode, source type, the step that was running, the service (`nebius`, `tavily`, `elevenlabs`, `extractor` or `internal`), the exception type, the HTTP status when there is one, and the Nebius model for Nebius failures.
+- `job_started` and `job_finished` (INFO) bracket every job. A failed job writes one `job_failed` line (ERROR) with the job id, mode, source type, the step that was running, the service (`nebius`, `tavily`, `openalex`, `elevenlabs`, `extractor` or `internal`), the exception type, the HTTP status when there is one, and the Nebius model for Nebius failures.
 - The service clients also log where a failure happens: `upstream_failure` at WARNING for a retry and ERROR when giving up. The audio routes log `request_failed` when ElevenLabs fails. A Tavily page read that returns no content (`error=NoContent`) is logged at WARNING, because the article extractor then falls back to search excerpts.
 - Request and response bodies, source text, API keys and the `Authorization` header are never logged.
 - A wrong `NEBIUS_MODEL` shows up as `The nebius model "..." was not found. Check NEBIUS_MODEL.` in the job error and in the log. A rejected key names the variable (`NEBIUS_API_KEY`, `TAVILY_API_KEY` or `ELEVENLABS_API_KEY`) and never the key.
@@ -135,7 +139,8 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `NEBIUS_BASE_URL` | Nebius OpenAI-compatible endpoint | `https://api.tokenfactory.nebius.com/v1/` | No |
 | `NEBIUS_MODEL` | Model used to generate cards | `Qwen/Qwen3-30B-A3B-Instruct-2507` | No |
 | `NEBIUS_MAX_TOKENS` | Output token limit per model answer (doubled once if an answer is cut off) | `4096` | No |
-| `TAVILY_API_KEY` | Tavily API key (web search and URL extraction) | empty | Yes, for processing |
+| `TAVILY_API_KEY` | Tavily API key | empty | Standard research and article URL extraction |
+| `OPENALEX_API_KEY` | OpenAlex API key, backend only | empty | Scholarly research |
 | `ELEVENLABS_API_KEY` | ElevenLabs API key (transcription and narration) | empty | Yes, for voice and narration |
 | `ELEVENLABS_VOICE_ID` | ElevenLabs voice used for narration | `JBFqnCBsd6RMkjVDRZzb` | Yes, for narration |
 | `ELEVENLABS_TTS_MODEL` | ElevenLabs text-to-speech model | `eleven_multilingual_v2` | No |
@@ -147,7 +152,7 @@ Defined in `.env.example`. Real values only go in `.env`.
 | `API_VERSION` | API version shown in the docs | `1.0.0` | No |
 | `API_DESCRIPTION` | Description shown in the API docs | `Katalog backend API` | No |
 
-`GET /api/health` reports `nebius`, `tavily` and `elevenlabs` as `true` when the matching API key is non-empty. Fresh research returns 503 when `NEBIUS_API_KEY` or `TAVILY_API_KEY` is empty.
+`GET /api/health` reports `nebius`, `tavily` and `elevenlabs` as `true` when the matching API key is non-empty. Fresh research requires Nebius plus the selected search provider. Scholarly submissions of article URLs also require Tavily to read the submitted page. A missing required key returns HTTP 503. Configure `OPENALEX_API_KEY` in the Render backend environment to enable Scholarly.
 
 ### Hosting
 

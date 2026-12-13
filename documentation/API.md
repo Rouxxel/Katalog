@@ -60,7 +60,11 @@ curl http://localhost:8000/api/health
 
 ## Submission, reuse and privacy
 
-The three submission routes accept an optional `Idempotency-Key` header. Generate a random UUID v4 for each submission and reuse it only when retrying that submission. The API retains recent retry keys in process memory. A clear equivalent book in the requested mode can complete through the same job/event flow with `reused: true`. A request for current evidence or a materially different claim can trigger fresh research.
+The three submission routes accept an optional `Idempotency-Key` header. Generate a random UUID v4 for each submission and reuse it only when retrying that submission. The API retains recent retry keys in process memory. In Standard, a clear equivalent book in the requested mode can complete through the same job/event flow with `reused: true`. A request for current evidence or a materially different claim can trigger fresh research.
+
+All three submission routes accept optional `research_depth` as `standard` (default) or `scholarly`. Standard uses Tavily. Scholarly uses OpenAlex abstracts and bypasses completed-book reuse. Retry and in-flight matching distinguish the two depths. A missing OpenAlex key returns HTTP 503 for a Scholarly submission. A provider failure after acceptance produces an SSE error.
+
+Published cards include `research_depth`. Citations may include `doi`, `publication_year`, `publication_type`, `venue` and `evidence_level` (either `abstract` or `web_excerpt`). Older citations can omit these fields.
 
 Inputs are transient. Explain and Verify publish outputs in the shared library. Source labels are generic; published citations must have suitable public URLs. Requests or outputs containing recognized personal or sensitive details can be refused. Do not send personal information.
 
@@ -73,6 +77,7 @@ Request (JSON):
 | Field | Type | Notes |
 | --- | --- | --- |
 | `mode` | string | `explain` or `verify` |
+| `research_depth` | string, optional | `standard` (default) or `scholarly` |
 | `source_type` | string | `text`, `url`, `youtube` or `voice` |
 | `content` | string | The text, the link, or the transcript. Must not be empty. Text is cut at 12,000 characters. |
 | `note` | string, optional | A question or context about the source, typed or dictated. Trimmed; empty or whitespace-only counts as absent. At most 1,000 characters. |
@@ -91,7 +96,7 @@ Status codes:
 | 400 | Invalid `mode`, invalid `source_type`, empty `content`, or a `note` longer than 1,000 characters |
 | 422 | The body is not valid JSON of the expected shape |
 | 429 | Rate limit |
-| 503 | `NEBIUS_API_KEY` or `TAVILY_API_KEY` is not configured |
+| 503 | A required provider key for the chosen depth or source type is missing |
 
 The note is passed to the model as clearly delimited, untrusted text. Explain uses it to focus the explanation on the question or context. Verify uses it as context or a specific question to address. It never changes the instructions. Without a note, requests behave as before.
 
@@ -115,6 +120,7 @@ Request (multipart form):
 | --- | --- | --- |
 | `file` | file | `.pdf`, `.docx`, `.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`, at most 10 MB |
 | `mode` | string | `explain` or `verify` |
+| `research_depth` | string, optional | `standard` (default) or `scholarly` |
 | `note` | string, optional | Same as `note` in `POST /api/process`: trimmed, at most 1,000 characters |
 
 Response `202`: `{ "job_id": "..." }`
@@ -127,7 +133,7 @@ Response `202`: `{ "job_id": "..." }`
 | 415 | Only PDF, DOCX and image files are supported (`.doc` is rejected). SVG images are rejected with "SVG images are not supported; upload PNG, JPG, WEBP or GIF". An image whose bytes are not PNG, JPEG, WEBP or GIF is rejected too |
 | 422 | The `file` field is missing |
 | 429 | Rate limit |
-| 503 | `NEBIUS_API_KEY` or `TAVILY_API_KEY` is not configured |
+| 503 | A required provider key for the chosen depth or source type is missing |
 
 ```bash
 curl -X POST http://localhost:8000/api/process-file \
@@ -241,7 +247,7 @@ curl http://localhost:8000/api/library/9c1e0000000000000000000000000000
 
 GET returns a JSON array of linked public cards. Its `limit` defaults to 20 (range 1–100) and `offset` defaults to zero. An unknown parent returns 404.
 
-POST accepts a 1–2,000-character `question`, a `mode` of `explain` or `verify`, and an optional `context_card_id` identifying an answer already linked to the parent. The parent always anchors the topic. A previously linked, equivalent answer can complete immediately. Example payload:
+POST accepts a 1–2,000-character `question`, a `mode` of `explain` or `verify`, an optional `research_depth`, and an optional `context_card_id` identifying an answer already linked to the parent. The parent always anchors the topic. In Standard, a previously linked, equivalent answer can complete immediately. Example payload:
 
 ```json
 {"question":"How does shading affect this process?","mode":"explain"}

@@ -2,9 +2,13 @@
 
 **A shared library where every explanation and every fact-check comes with its sources.**
 
-Katalog turns what you read, watch and wonder about into a library of specimen cards. Give it a concept, a claim, an article link, a PDF or Word document, a YouTube video or a spoken question. In **Explain** mode it searches the live web and writes a cited explanation. In **Verify** mode it extracts the claims, looks for evidence and gives each claim a verdict that is backed by real sources. Published books are visible to every reader. Open one to read its sources, listen or ask a follow-up. Never submit personal information about yourself or anyone else.
+Katalog turns what you read, watch and wonder about into a library of specimen cards. Give it a concept, a claim, an article link, a PDF or Word document, a YouTube video or a spoken question. In **Explain** mode it researches the topic and writes a cited explanation. In **Verify** mode it extracts the claims, looks for evidence and gives each claim a verdict that is backed by real sources. Published books are visible to every reader. Open one to read its sources, listen or ask a follow-up. Never submit personal information about yourself or anyone else.
 
 ## Screenshots
+
+The scholarly examples below use the local demo fixture. Its paper title, DOI and citation details are illustrative.
+
+The scholarly references shown here use a local example study to illustrate the citation fields.
 
 The images below show the website and unpacked Chrome extension with public sample data. The PDF pages come from the reader's export of an expanded book.
 
@@ -12,7 +16,7 @@ The images below show the website and unpacked Chrome extension with public samp
 
 ![Public bookcase with a selected cover](documentation/screenshots/01-library.png)
 
-![Follow up inside the book, with its privacy hint and published answers](documentation/screenshots/10-followup.png)
+![Follow up inside the book, with its privacy hint and research depth selector](documentation/screenshots/10-followup.png)
 
 | Website | Reader and export | Chrome side panel |
 | --- | --- | --- |
@@ -26,14 +30,20 @@ The images below show the website and unpacked Chrome extension with public samp
 
 - **Two modes.** Explain builds a cited explanation (mental model, deep dive, nuances and misconceptions, a curiosity prompt). Verify fact-checks up to 5 claims and gives an overall verdict.
 - **Many kinds of input.** Pasted text (up to 6,000 characters in the intake desk), web article links, PDF and DOCX uploads (up to 10 MB), YouTube links (transcript is read) and voice (record a question with the microphone button; the transcript fills the text box and is submitted as voice input).
-- **Evidence you can check.** Sources come from Tavily web search. Verdicts without a real citation are downgraded to `UNVERIFIED` by a guard in code, not by the model.
+- **Evidence you can check.** Choose **Standard** (the default) for general questions and **Scholarly** for questions that need research literature. Standard searches the web with Tavily. Scholarly searches OpenAlex for relevant abstracts. Both options work with Explain, Verify and follow-ups on the website and in Chrome.
 - **Live progress.** A step by step progress view follows each job over a server-sent event stream.
 - **Library.** Supabase Postgres stores published cards with a call number, tags and related cards. Filter by mode and source type, or search title, summary and tags. A new library starts with 4 sample specimens loaded from `backend/src/resources/seed/seed_cards.json`.
 - **Narration.** Any card can be read aloud with ElevenLabs. The API serves cached narration or regenerates it when Render loses the audio file.
 
 - **Follow up.** From a book's contents, open **Follow up** to ask an independent question. Other readers see the published answer under the book and in the catalogue. If the topic changes, choose **Revise question** or **Start a new book**. Starting a book carries the draft to intake for explicit submission.
-- **Reuse.** An equivalent, current result opens with its original publication date. Related books can supply citations during fresh research. The reader and PDF put references after the displayed answers.
+- **Reuse.** In Standard, an equivalent, current result opens with its original publication date. Scholarly runs a fresh literature search. The reader and PDF put references after the displayed answers.
 - **Chrome side panel.** Enter a source and read or expand the result beside the current tab. The full catalogue is available on the website. [Build and install the extension](sidepanel_template/README.md).
+
+### Reading scholarly evidence
+
+For a question such as "How do researchers measure uncertainty in climate projections?", select **Scholarly** in **Research depth**. Results favor relevant abstracts, prefer published work when relevance is equal, and exclude retracted or withdrawn records. The final Sources pages and PDF show the available year, venue, publication type and DOI. **Abstract-only evidence** means Katalog used an excerpt of the abstract. A preprint can appear and its findings may change. Inclusion in OpenAlex does not establish peer review.
+
+Verify marks a claim `UNVERIFIED` when it lacks supporting evidence for a verdict. If Explain cannot find usable evidence, refine the question or select Standard to start a web search.
 
 ## How it works
 
@@ -43,15 +53,15 @@ flowchart TD
     B -- yes --> V["ElevenLabs speech to text"]
     V --> C
     B -- no --> C["Intake and validation"]
-    C --> R{"Equivalent published book?"}
+    C --> R{"Standard with equivalent published book?"}
     R -- yes --> H
     R -- no --> D["Extraction: read text from the source"]
     D --> M{"Mode"}
     M -- Explain --> E1["LLM: find the topic and search queries"]
-    E1 --> E2["Tavily search"]
+    E1 --> E2["Search Tavily or OpenAlex by research depth"]
     E2 --> E3["LLM: write the cited explanation"]
     M -- Verify --> F1["LLM: extract the claims"]
-    F1 --> F2["Tavily search per claim"]
+    F1 --> F2["Search the selected provider for each claim"]
     F2 --> F3["LLM: judge each claim"]
     F3 --> F4["Verdict guard"]
     E3 --> G["Saved card"]
@@ -70,7 +80,8 @@ The backend runs each submission as a background job and streams its progress to
 | Backend | Python 3.12, FastAPI, Uvicorn, Pydantic, SlowAPI rate limiting |
 | Storage | Supabase Postgres with Psycopg 3; local SQLite fallback; optional Redis |
 | Language model | Nebius Token Factory (OpenAI-compatible API) |
-| Web search and URL reading | Tavily |
+| Standard web search and URL reading | Tavily |
+| Scholarly literature discovery | OpenAlex Works |
 | Speech | ElevenLabs (speech to text and text to speech) |
 | Frontend | React 18, TypeScript, Vite 7, Tailwind CSS 4 |
 | Tests | pytest, Ruff, Vitest, ESLint |
@@ -139,7 +150,8 @@ Edit `backend/.env` after copying it from `backend/.env.example`. Never commit `
 | Key | Where to get it | Needed for |
 | --- | --- | --- |
 | `NEBIUS_API_KEY` | Nebius Token Factory console | Fresh research and model-assisted comparisons |
-| `TAVILY_API_KEY` | https://app.tavily.com | Web search (both modes) and article links |
+| `TAVILY_API_KEY` | https://app.tavily.com | Standard research and article links |
+| `OPENALEX_API_KEY` | OpenAlex account | Scholarly research in Explain and Verify |
 | `ELEVENLABS_API_KEY` | https://elevenlabs.io (profile, API keys) | Voice input and narration |
 
 The full list of settings, with defaults, is in [backend/README.md](backend/README.md#environment-variables). Reading books requires no research-provider keys.
@@ -159,7 +171,7 @@ The backend runs on [Render](https://render.com) and the frontend on [Vercel](ht
 
 ### Database on Supabase
 
-Provision a Supabase Postgres database and apply the repository's SQL before the first Render startup. The migration tool uses an owner credential on your workstation or release runner. Render receives a separate restricted login. To include approved older local books, preview and import them before the API seeds its four public samples. [Database setup and migration commands](backend/README.md#supabase-postgres).
+Provision a Supabase Postgres database and apply the repository's SQL before the first Render startup. For an existing installation, apply pending migrations before updating the backend. Migration 0002 records research depth and gives existing books the Standard default. The migration tool uses an owner credential on your workstation or release runner. Render receives a separate restricted login. To include approved older local books, preview and import them before the API seeds its four public samples. [Database setup and migration commands](backend/README.md#supabase-postgres).
 
 ### Backend on Render
 
@@ -171,7 +183,8 @@ Provision a Supabase Postgres database and apply the repository's SQL before the
 | --- | --- | --- |
 | `DATABASE_URL` | TLS Postgres URI for the restricted runtime login | Yes |
 | `NEBIUS_API_KEY` | Nebius Token Factory key | Yes, for Explain and Verify |
-| `TAVILY_API_KEY` | Tavily key | Yes, for Explain and Verify |
+| `TAVILY_API_KEY` | Tavily key | For Standard research and article links |
+| `OPENALEX_API_KEY` | OpenAlex key | For Scholarly research |
 | `ELEVENLABS_API_KEY` | ElevenLabs key | For voice input and narration |
 | `CORS_ORIGINS` | The Vercel domain, for example `https://katalog.vercel.app` (comma separated for several) | Yes |
 | `CORS_ORIGIN_REGEX` | Optional pattern for extra origins, for example `https://katalog-.*\.vercel\.app` for preview deployments | No |
